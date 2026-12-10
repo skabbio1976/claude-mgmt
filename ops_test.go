@@ -279,3 +279,32 @@ func TestRenameNoReplace(t *testing.T) {
 		t.Fatalf("plain rename: %v", err)
 	}
 }
+
+func TestDeleteTrashed(t *testing.T) {
+	p := testPaths(t)
+	trash := p.root(locTrash)
+	makeSession(t, trash, "-w", idA, userRec("/w", "2026-12-01T10:00:00Z", "a"))
+	makeSession(t, trash, "-v", idB, userRec("/v", "2026-12-01T10:00:00Z", "b"))
+	makeSession(t, p.claude, "-w", idC, userRec("/w", "2026-12-01T10:00:00Z", "c"))
+	memory := filepath.Join(p.claude, "projects", "-w", "memory", "MEMORY.md")
+	writeFile(t, memory, "# minne")
+
+	if err := deleteTrashed(p, &Session{ID: idC, Enc: "-w", Loc: locActive}); err == nil {
+		t.Fatal("deleted a session that is not in the trash")
+	}
+	if err := deleteTrashed(p, &Session{ID: idA, Enc: "-w", Loc: locTrash}); err != nil {
+		t.Fatal(err)
+	}
+	if got := partsUnder(t, trash, "-w", idA); !noneTrue(got) {
+		t.Errorf("deleted session still has parts %v", got)
+	}
+	if exists(filepath.Join(trash, "projects", "-w")) {
+		t.Error("empty project folder left in the trash")
+	}
+	if got := partsUnder(t, trash, "-v", idB); !allTrue(got) {
+		t.Errorf("other trashed session lost parts %v", got)
+	}
+	if got := partsUnder(t, p.claude, "-w", idC); !allTrue(got) || !exists(memory) {
+		t.Errorf("Claude Code's tree was touched: parts %v, memory %v", got, exists(memory))
+	}
+}

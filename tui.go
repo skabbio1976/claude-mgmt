@@ -18,11 +18,12 @@ const (
 	actTrash action = iota
 	actArchive
 	actRestore
+	actEmpty // delete every trashed session for good
 )
 
 func (a action) dest() location {
 	switch a {
-	case actTrash:
+	case actTrash, actEmpty:
 		return locTrash
 	case actArchive:
 		return locArchive
@@ -45,6 +46,11 @@ func (a action) doneText(n int) string {
 			return "1 session arkiverad"
 		}
 		return fmt.Sprintf("%d sessioner arkiverade", n)
+	case actEmpty:
+		if one {
+			return "1 session raderad för gott"
+		}
+		return fmt.Sprintf("%d sessioner raderade för gott", n)
 	default:
 		if one {
 			return "1 session återställd"
@@ -98,13 +104,23 @@ type opResult struct {
 	failed  []string
 }
 
-// runOp moves targets from src according to act, right away. The moves
-// are renames and take milliseconds; doing them in Update rather than in a
-// command means no key or signal can end the program halfway through.
-// Whether a session is open is checked again, since that can change while
-// the list is on screen.
+// runOp moves targets from src according to act, or deletes them for good
+// when emptying the trash, right away. The moves are renames and take
+// milliseconds; doing them in Update rather than in a command means no key
+// or signal can end the program halfway through. Whether a session is open
+// is checked again, since that can change while the list is on screen.
 func runOp(p paths, act action, src location, targets []*Session) opResult {
 	res := opResult{act: act, src: src}
+	if act == actEmpty {
+		for _, s := range targets {
+			if err := deleteTrashed(p, s); err != nil {
+				res.failed = append(res.failed, fmt.Sprintf("%s: %v", clipWidth(s.Title, 30), err))
+				continue
+			}
+			res.moved = append(res.moved, s)
+		}
+		return res
+	}
 	var live map[string]liveInfo
 	if src == locActive {
 		live = liveSessions(p.claude)
@@ -232,6 +248,9 @@ func (m *model) opDone(res opResult) tea.Cmd {
 		m.setStatus(strings.Join(parts, " · "))
 	}
 	m.refresh()
+	if res.act.dest() == res.src {
+		return loadCmd(m.p, res.src)
+	}
 	return tea.Batch(loadCmd(m.p, res.src), loadCmd(m.p, res.act.dest()))
 }
 
@@ -278,6 +297,8 @@ func (m *model) key(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.startMove(actArchive)
 	case "r":
 		return m.restore()
+	case "T":
+		m.startEmpty()
 	case "/":
 		m.searching = true
 		m.scroll()
@@ -354,8 +375,14 @@ func (m *model) searchKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
+// confirmKey answers the open question. Emptying the trash cannot be
+// undone, so there only j or y says yes; Enter does nothing.
 func (m *model) confirmKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
-	switch k.String() {
+	key := k.String()
+	if key == "enter" && m.confirm.act == actEmpty {
+		return m, nil
+	}
+	switch key {
 	case "j", "J", "y", "Y", "enter":
 		c := m.confirm
 		m.confirm = nil
@@ -424,6 +451,31 @@ func (m *model) startMove(act action) {
 		return
 	}
 	m.confirm = &confirmState{act: act, targets: list, skipped: skipped}
+	m.scroll()
+}
+
+// startEmpty asks whether to delete everything in the trash for good. It
+// applies to every trashed session, also those the filter hides.
+func (m *model) startEmpty() {
+	if m.view != locTrash {
+		m.setStatus("T tömmer papperskorgen; byt till den med tab")
+		return
+	}
+	if len(m.sessions[locTrash]) == 0 {
+		m.setStatus("Papperskorgen är redan tom")
+		return
+	}
+	all := make([]*Session, 0, len(m.sessions[locTrash]))
+	seen := map[string]bool{}
+	for _, list := range [][]*Session{m.visible, m.sessions[locTrash]} {
+		for _, s := range list {
+			if !seen[s.key()] {
+				seen[s.key()] = true
+				all = append(all, s)
+			}
+		}
+	}
+	m.confirm = &confirmState{act: actEmpty, targets: all}
 	m.scroll()
 }
 

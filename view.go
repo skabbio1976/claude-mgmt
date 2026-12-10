@@ -208,9 +208,14 @@ func (m *model) confirmLines() []string {
 	c := m.confirm
 	inner := max(m.width-4, 10) // border and padding take four columns
 	n := len(c.targets)
-	question := fmt.Sprintf("Flytta %s till papperskorgen?", sessionsWord(n))
-	if c.act == actArchive {
+	var question string
+	switch c.act {
+	case actArchive:
 		question = fmt.Sprintf("Arkivera %s?", sessionsWord(n))
+	case actEmpty:
+		question = fmt.Sprintf("Töm papperskorgen? %s raderas för gott.", capitalize(sessionsWord(n)))
+	default:
+		question = fmt.Sprintf("Flytta %s till papperskorgen?", sessionsWord(n))
 	}
 	body := []string{styleBold.Render(fit(question, inner))}
 	var total int64
@@ -226,15 +231,24 @@ func (m *model) confirmLines() []string {
 		body = append(body, fmt.Sprintf("…och %d till", n-shown))
 	}
 	info := "Totalt " + humanSize(total) + ". "
-	if c.act == actTrash {
+	answer := "[j] ja   [n] nej"
+	switch c.act {
+	case actTrash:
 		info += fmt.Sprintf("Papperskorgen töms efter %d dagar.", trashDays)
-	} else {
+	case actEmpty:
+		info += "Det går inte att ångra."
+		answer = "[j] ja, radera   [n] nej"
+	default:
 		info += "Arkivet töms aldrig och Claude Code rensar det inte."
 	}
 	if c.skipped > 0 {
 		info += fmt.Sprintf(" %d öppna sessioner hoppas över.", c.skipped)
 	}
-	body = append(body, styleFaint.Render(fit(info, inner)), fit("[j] ja   [n] nej", inner))
+	infoLine := styleFaint.Render(fit(info, inner))
+	if c.act == actEmpty {
+		infoLine = styleErr.Render(fit(info, inner))
+	}
+	body = append(body, infoLine, fit(answer, inner))
 	box := styleBox.Width(inner + 2).Render(strings.Join(body, "\n"))
 	return strings.Split(box, "\n")
 }
@@ -342,6 +356,8 @@ func (m *model) statusLine() string {
 func (m *model) helpLine() string {
 	var keys string
 	switch {
+	case m.confirm != nil && m.confirm.act == actEmpty:
+		keys = "j radera för gott · n/esc avbryt"
 	case m.confirm != nil:
 		keys = "j/enter bekräfta · n/esc avbryt"
 	case m.searching:
@@ -351,7 +367,7 @@ func (m *model) helpLine() string {
 	case m.view == locArchive:
 		keys = "mellanslag markera · * alla · " + m.enterHelp("återställ och ") + " · r återställ · d papperskorg · / sök · tab vy · l lokalt · s sortera · p förhandsvisning · q avsluta"
 	default:
-		keys = "mellanslag markera · * alla · " + m.enterHelp("återställ och ") + " · r återställ · a arkivera · / sök · tab vy · l lokalt · s sortera · p förhandsvisning · q avsluta"
+		keys = "mellanslag markera · * alla · " + m.enterHelp("återställ och ") + " · r återställ · a arkivera · T töm · / sök · tab vy · l lokalt · s sortera · p förhandsvisning · q avsluta"
 	}
 	return styleFaint.Render(fit(keys, m.width))
 }

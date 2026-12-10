@@ -142,6 +142,41 @@ func movePath(from, to string) error {
 	return renameNoReplace(from, to)
 }
 
+// deleteTrashed deletes a trashed session for good. It refuses anything
+// that is not in the trash.
+func deleteTrashed(p paths, s *Session) error {
+	if s.Loc != locTrash {
+		return errors.New("bara sessioner i papperskorgen kan raderas")
+	}
+	if err := removeTrashParts(p, s.Enc, s.ID); err != nil {
+		return err
+	}
+	_ = os.Remove(filepath.Join(p.root(locTrash), "projects", s.Enc)) // only if empty
+	return nil
+}
+
+// removeTrashParts removes every part of a trashed session and never
+// anything outside the trash folder. The transcript goes last, and stays
+// if a side part could not be removed, so the session is still listed and
+// the delete can be tried again.
+func removeTrashParts(p paths, enc, id string) error {
+	parts, err := sessionParts(enc, id)
+	if err != nil {
+		return err
+	}
+	root := p.root(locTrash)
+	for i := len(parts) - 1; i >= 0; i-- {
+		path := filepath.Join(root, parts[i])
+		if !within(root, path) {
+			return fmt.Errorf("otillåten sökväg %s", parts[i])
+		}
+		if err := os.RemoveAll(path); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // purgeTrash deletes, for good, the sessions that were moved to the trash
 // more than maxAge ago, judged by the transcript's mtime (set when it was
 // trashed). It only ever deletes session parts inside the trash folder.
@@ -175,24 +210,11 @@ func purgeTrash(p paths, maxAge time.Duration, now time.Time) (int, error) {
 			if err != nil || now.Sub(info.ModTime()) <= maxAge {
 				continue
 			}
-			parts, err := sessionParts(d.Name(), id)
-			if err != nil {
+			if err := removeTrashParts(p, d.Name(), id); err != nil {
+				errs = append(errs, err)
 				continue
 			}
-			failed := false
-			for i := len(parts) - 1; i >= 0; i-- { // transcript last
-				path := filepath.Join(root, parts[i])
-				if !within(root, path) {
-					continue
-				}
-				if err := os.RemoveAll(path); err != nil {
-					errs = append(errs, err)
-					failed = true
-				}
-			}
-			if !failed {
-				purged++
-			}
+			purged++
 		}
 		_ = os.Remove(filepath.Join(projects, d.Name())) // only if empty
 	}

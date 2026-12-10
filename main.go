@@ -42,14 +42,15 @@ Tangenter:
   ↑↓ j k        flytta            mellanslag  markera, * markera alla
   enter         återuppta         f  forka
   d             papperskorg       a  arkivera      r  återställ
+  T             töm papperskorgen (i papperskorgsvyn; går inte att ångra)
   /             sök               tab  byt vy: sessioner, arkiv, papperskorg
   l             bara aktuell mapp s  sortera efter tid eller storlek
   p             förhandsvisning   esc  rensa sökning/markeringar   q  avsluta
 
 Papperskorgen och arkivet ligger i $XDG_DATA_HOME/claude-mgmt (normalt
-~/.local/share/claude-mgmt). Papperskorgen töms efter 30 dagar; arkivet
-töms aldrig och nås inte av Claude Code:s egen rensning. Claude Code-
-katalogen är $CLAUDE_CONFIG_DIR eller ~/.claude.
+~/.local/share/claude-mgmt). Papperskorgen töms efter 30 dagar, eller
+direkt med T. Arkivet töms aldrig och nås inte av Claude Code:s egen
+rensning. Claude Code-katalogen är $CLAUDE_CONFIG_DIR eller ~/.claude.
 
 Slutstatus: 0 klart, 1 fel, 2 felaktig användning eller ingen terminal.
 

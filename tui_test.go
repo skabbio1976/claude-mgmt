@@ -429,3 +429,54 @@ func TestForkFromArchive(t *testing.T) {
 		t.Error("transcript was not restored before forking")
 	}
 }
+
+// TestEmptyTrash empties the trash through the TUI, with real files.
+func TestEmptyTrash(t *testing.T) {
+	p := testPaths(t)
+	for _, id := range []string{idA, idB} {
+		makeSession(t, p.root(locTrash), "-w", id, userRec("/w", "2026-12-01T10:00:00Z", "slängd "+id[:1]))
+	}
+	makeSession(t, p.claude, "-w", idC, userRec("/w", "2026-12-01T10:00:00Z", "aktiv"))
+	trashed, err := scanLocation(p, locTrash)
+	if err != nil || len(trashed) != 2 {
+		t.Fatalf("trash scan: %v, %d sessions", err, len(trashed))
+	}
+	active, _ := scanLocation(p, locActive)
+	m := newTestModel(t, p, active...)
+	m.sessions[locTrash] = trashed
+
+	press(t, m, "T")
+	if m.confirm != nil {
+		t.Fatal("T outside the trash view asked to empty it")
+	}
+	press(t, m, "tab", "tab", "/", "a", "enter") // a filter that hides one of them
+	press(t, m, "T")
+	if m.confirm == nil || m.confirm.act != actEmpty || len(m.confirm.targets) != 2 {
+		t.Fatalf("confirm = %+v, want both trashed sessions", m.confirm)
+	}
+	if !strings.Contains(strings.Join(m.confirmLines(), "\n"), "går inte att ångra") {
+		t.Error("the question does not say it cannot be undone")
+	}
+	press(t, m, "enter")
+	if m.confirm == nil {
+		t.Fatal("enter emptied the trash; only j may")
+	}
+	press(t, m, "n")
+	if len(m.sessions[locTrash]) != 2 {
+		t.Fatal("n deleted something")
+	}
+	press(t, m, "T", "j")
+	if m.isErr || !strings.Contains(m.status, "2 sessioner raderade för gott") {
+		t.Errorf("after j: isErr=%v status=%q", m.isErr, m.status)
+	}
+	if left, _ := scanLocation(p, locTrash); len(left) != 0 {
+		t.Errorf("%d sessions left in the trash", len(left))
+	}
+	if still, _ := scanLocation(p, locActive); len(still) != 1 {
+		t.Errorf("active sessions = %d, want 1", len(still))
+	}
+	press(t, m, "T")
+	if m.confirm != nil || m.status != "Papperskorgen är redan tom" {
+		t.Errorf("T on an empty trash: confirm=%+v status=%q", m.confirm, m.status)
+	}
+}

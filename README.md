@@ -46,6 +46,7 @@ claude-mgmt --fork   # Enter forkar i stället för att återuppta
 | `d` | flytta till papperskorgen |
 | `a` | arkivera |
 | `r` | återställ (i arkivet och papperskorgen) |
+| `T` | töm papperskorgen (i papperskorgsvyn); raderar allt i den för gott |
 | `/` | sök; alla ord ska finnas i titel, mapp, gren, prompter eller id. Enter behåller filtret, Esc tar bort det |
 | Tab, Shift+Tab | byt vy: Sessioner, Arkiv, Papperskorg |
 | `l` | växla mellan alla projekt och bara aktuell mapp |
@@ -97,7 +98,7 @@ session-env/<id>/
 ~/.local/share/claude-mgmt/archive/    arkivet
 ```
 
-- **Papperskorgen** töms automatiskt när claude-mgmt startar: det som legat där i mer än 30 dagar raderas för gott.
+- **Papperskorgen** töms automatiskt när claude-mgmt startar: det som legat där i mer än 30 dagar raderas för gott. Vill du inte vänta trycker du `T` i papperskorgsvyn, som tömmer den direkt. Appen frågar först och visar antal och storlek. Bara `j` bekräftar, inte Enter, eftersom det inte går att ångra.
 - **Arkivet** töms aldrig. Claude Code raderar själv samtal som inte ändrats på `cleanupPeriodDays` dagar (standard 30), men det gäller bara `~/.claude`, så arkivet är rätt ställe för sådant du vill spara.
 - **Återställda sessioner** får dagens datum som ändringstid. Annars kunde Claude Code rensa bort dem direkt.
 
