@@ -120,7 +120,8 @@ session-env/<id>/
 
 ## Limitations
 
-- Built and tested on Linux. It compiles for macOS but has not been tried there.
+- Built and tested on Linux. It builds for macOS, where moves are just as atomic (`renamex_np` with `RENAME_EXCL` instead of `renameat2`), but it has not been run on a Mac yet. Reports are welcome; run `go test ./...` there too.
+- macOS has no `/proc`, so an open session is recognised only by its process id still existing. If an old process id has been reused, a closed session can look open: it cannot be moved until Claude Code drops its stale entry, but `f` still forks it.
 - Needs a terminal. There are no commands for scripts.
 - Old sessions may lack a recorded directory, and a directory that has been removed cannot be resumed in. The app says so instead of starting Claude Code.
 

@@ -2,7 +2,6 @@ package main
 
 import (
 	"errors"
-	"io/fs"
 	"os"
 
 	"golang.org/x/sys/unix"
@@ -17,19 +16,11 @@ func renameNoReplace(from, to string) error {
 	case err == nil:
 		return nil
 	case errors.Is(err, unix.EINVAL), errors.Is(err, unix.ENOSYS):
-		// A file system without RENAME_NOREPLACE: check, then rename.
+		// A file system without RENAME_NOREPLACE.
 		return renameChecked(from, to)
 	case errors.Is(err, unix.EXDEV):
 		return errOtherFS
 	default:
 		return &os.LinkError{Op: "rename", Old: from, New: to, Err: err}
 	}
-}
-
-// renameChecked is the fallback: refuse if to exists, else rename.
-func renameChecked(from, to string) error {
-	if _, err := os.Lstat(to); err == nil {
-		return &os.LinkError{Op: "rename", Old: from, New: to, Err: fs.ErrExist}
-	}
-	return os.Rename(from, to)
 }
