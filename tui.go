@@ -144,11 +144,12 @@ type model struct {
 	cursor   int
 	offset   int // index of the first row on screen
 
-	query     string
-	searching bool
-	local     bool // only sessions under startDir
-	bySize    bool
-	preview   bool
+	query       string
+	searching   bool
+	local       bool // only sessions under startDir
+	bySize      bool
+	preview     bool
+	forkDefault bool // Enter forks instead of resuming (--fork)
 
 	confirm *confirmState
 	status  string
@@ -157,10 +158,11 @@ type model struct {
 	width, height int
 
 	resume *Session // chosen session; main resumes it after the TUI exits
+	fork   bool     // resume as a fork: a new session from a copy of the history
 }
 
-func newModel(p paths, startDir string, local bool) *model {
-	m := &model{p: p, startDir: startDir, local: local, preview: true, now: time.Now}
+func newModel(p paths, startDir string, local, fork bool) *model {
+	m := &model{p: p, startDir: startDir, local: local, forkDefault: fork, preview: true, now: time.Now}
 	for i := range m.marks {
 		m.marks[i] = map[string]bool{}
 	}
@@ -267,7 +269,9 @@ func (m *model) key(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "*":
 		m.toggleAll()
 	case "enter":
-		return m.startResume()
+		return m.startResume(m.forkDefault)
+	case "f":
+		return m.startResume(true)
 	case "d":
 		m.startMove(actTrash)
 	case "a":
@@ -437,14 +441,15 @@ func (m *model) restore() (tea.Model, tea.Cmd) {
 	return m, m.opDone(runOp(m.p, actRestore, m.view, list))
 }
 
-// startResume ends the TUI with the session under the cursor chosen, after
-// restoring it if it is archived or trashed.
-func (m *model) startResume() (tea.Model, tea.Cmd) {
+// startResume ends the TUI with the session under the cursor chosen, to be
+// resumed or, with fork, forked. An archived or trashed session is
+// restored first: Claude Code only finds sessions in its own tree.
+func (m *model) startResume(fork bool) (tea.Model, tea.Cmd) {
 	s := m.current()
 	if s == nil {
 		return m, nil
 	}
-	if err := checkResumable(s); err != nil {
+	if err := checkResumable(s, fork); err != nil {
 		m.setError(capitalize(err.Error()))
 		return m, nil
 	}
@@ -457,7 +462,7 @@ func (m *model) startResume() (tea.Model, tea.Cmd) {
 		restored.Loc = locActive
 		s = &restored
 	}
-	m.resume = s
+	m.resume, m.fork = s, fork
 	return m, tea.Quit
 }
 

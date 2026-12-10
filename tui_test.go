@@ -23,7 +23,7 @@ func testSession(id, title, cwd string, ago time.Duration) *Session {
 // the archive and trash empty.
 func newTestModel(t *testing.T, p paths, sessions ...*Session) *model {
 	t.Helper()
-	m := newModel(p, "/", false)
+	m := newModel(p, "/", false, false)
 	m.now = func() time.Time { return testNow }
 	m.width, m.height = 120, 40
 	m.sessions[locActive] = sessions
@@ -348,5 +348,84 @@ func TestGroupedKeys(t *testing.T) {
 	m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("dddd"), Paste: true})
 	if m.confirm != nil {
 		t.Error("pasted text acted as keys")
+	}
+}
+
+func TestForkKey(t *testing.T) {
+	list := threeSessions()
+	list[0].CWD = t.TempDir()
+	m := newTestModel(t, testPaths(t), list...)
+	if cmd := press(t, m, "f"); !isQuit(cmd) || m.resume == nil || m.resume.ID != idA || !m.fork {
+		t.Fatalf("f: quit=%v resume=%v fork=%v", isQuit(cmd), m.resume, m.fork)
+	}
+}
+
+func TestEnterResumesWithoutFork(t *testing.T) {
+	list := threeSessions()
+	list[0].CWD = t.TempDir()
+	m := newTestModel(t, testPaths(t), list...)
+	if cmd := press(t, m, "enter"); !isQuit(cmd) || m.fork {
+		t.Fatalf("enter: quit=%v fork=%v", isQuit(cmd), m.fork)
+	}
+}
+
+// TestForkOpenSession checks that a session open in another Claude Code
+// can be forked, though not resumed.
+func TestForkOpenSession(t *testing.T) {
+	list := threeSessions()
+	list[0].CWD = t.TempDir()
+	list[0].Live = &liveInfo{PID: 99}
+	m := newTestModel(t, testPaths(t), list...)
+	if cmd := press(t, m, "enter"); isQuit(cmd) || m.resume != nil {
+		t.Fatal("enter resumed a session that is already open")
+	}
+	if !strings.Contains(m.status, "f forkar") {
+		t.Errorf("the refusal should point to f: %q", m.status)
+	}
+	if cmd := press(t, m, "f"); !isQuit(cmd) || m.resume == nil || !m.fork {
+		t.Fatalf("f on an open session: quit=%v resume=%v fork=%v", isQuit(cmd), m.resume, m.fork)
+	}
+}
+
+func TestForkFlag(t *testing.T) {
+	list := threeSessions()
+	list[0].CWD = t.TempDir()
+	m := newTestModel(t, testPaths(t), list...)
+	m.forkDefault = true
+	if !strings.Contains(m.headerLine(), "enter forkar") || !strings.Contains(m.helpLine(), "enter/f forka") {
+		t.Errorf("fork mode not shown: header %q, help %q", m.headerLine(), m.helpLine())
+	}
+	if cmd := press(t, m, "enter"); !isQuit(cmd) || !m.fork {
+		t.Fatalf("enter with --fork: quit=%v fork=%v", isQuit(cmd), m.fork)
+	}
+}
+
+func TestForkMissingDirectory(t *testing.T) {
+	list := threeSessions()
+	list[0].CWD = filepath.Join(t.TempDir(), "borta")
+	m := newTestModel(t, testPaths(t), list...)
+	if cmd := press(t, m, "f"); isQuit(cmd) || m.resume != nil || !m.isErr {
+		t.Errorf("f on a missing folder: quit=%v resume=%v isErr=%v", isQuit(cmd), m.resume, m.isErr)
+	}
+}
+
+// TestForkFromArchive restores an archived session and then forks it.
+func TestForkFromArchive(t *testing.T) {
+	p := testPaths(t)
+	cwd := t.TempDir()
+	enc := encodeProjectDir(cwd)
+	makeSession(t, p.root(locArchive), enc, idA, userRec(cwd, "2026-12-01T10:00:00Z", "arkiverad"))
+	archived, err := scanLocation(p, locArchive)
+	if err != nil || len(archived) != 1 {
+		t.Fatalf("archive scan: %v, %d sessions", err, len(archived))
+	}
+	m := newTestModel(t, p)
+	m.sessions[locArchive] = archived
+	press(t, m, "tab")
+	if cmd := press(t, m, "f"); !isQuit(cmd) || m.resume == nil || !m.fork || m.resume.Loc != locActive {
+		t.Fatalf("restore and fork: quit=%v resume=%+v fork=%v status=%q", isQuit(cmd), m.resume, m.fork, m.status)
+	}
+	if !exists(filepath.Join(p.claude, "projects", enc, idA+".jsonl")) {
+		t.Error("transcript was not restored before forking")
 	}
 }

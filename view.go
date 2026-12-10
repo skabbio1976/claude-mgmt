@@ -99,6 +99,9 @@ func (m *model) headerLine() string {
 		order = "storlek"
 	}
 	right := scope + " · " + order
+	if m.forkDefault {
+		right += " · enter forkar"
+	}
 	gap := m.width - lipgloss.Width(left) - lipgloss.Width(right)
 	if gap < 2 {
 		return ansi.Truncate(left, m.width, "…")
@@ -258,7 +261,7 @@ func (m *model) previewLines(h int) []string {
 		add(humanSize(s.Size) + " · " + s.ID)
 		add(m.stateText(s))
 		if s.Live != nil {
-			add(styleLive.Render(fmt.Sprintf("● Öppen i Claude Code (pid %d)", s.Live.PID)))
+			add(styleLive.Render(fmt.Sprintf("● Öppen i Claude Code (pid %d) · f forkar den", s.Live.PID)))
 		}
 		text := func(label, t string) {
 			if t == "" {
@@ -344,13 +347,21 @@ func (m *model) helpLine() string {
 	case m.searching:
 		keys = "skriv för att söka · enter klar · esc rensa · ↑↓ flytta"
 	case m.view == locActive:
-		keys = "mellanslag markera · * alla · enter återuppta · d papperskorg · a arkivera · / sök · tab vy · l lokalt · s sortera · p förhandsvisning · q avsluta"
+		keys = "mellanslag markera · * alla · " + m.enterHelp("") + " · d papperskorg · a arkivera · / sök · tab vy · l lokalt · s sortera · p förhandsvisning · q avsluta"
 	case m.view == locArchive:
-		keys = "mellanslag markera · * alla · enter återställ och återuppta · r återställ · d papperskorg · / sök · tab vy · l lokalt · s sortera · p förhandsvisning · q avsluta"
+		keys = "mellanslag markera · * alla · " + m.enterHelp("återställ och ") + " · r återställ · d papperskorg · / sök · tab vy · l lokalt · s sortera · p förhandsvisning · q avsluta"
 	default:
-		keys = "mellanslag markera · * alla · enter återställ och återuppta · r återställ · a arkivera · / sök · tab vy · l lokalt · s sortera · p förhandsvisning · q avsluta"
+		keys = "mellanslag markera · * alla · " + m.enterHelp("återställ och ") + " · r återställ · a arkivera · / sök · tab vy · l lokalt · s sortera · p förhandsvisning · q avsluta"
 	}
 	return styleFaint.Render(fit(keys, m.width))
+}
+
+// enterHelp describes Enter and f, which fork when --fork is set.
+func (m *model) enterHelp(prefix string) string {
+	if m.forkDefault {
+		return "enter/f " + prefix + "forka"
+	}
+	return "enter " + prefix + "återuppta · f " + prefix + "forka"
 }
 
 // fit cuts s to w columns with an ellipsis and pads it to exactly w. It

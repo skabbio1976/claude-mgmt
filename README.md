@@ -19,8 +19,9 @@ Kräver Go 1.24.
 ## Användning
 
 ```sh
-claude-mgmt        # alla projekt
-claude-mgmt -l     # bara sessioner under mappen du står i
+claude-mgmt          # alla projekt
+claude-mgmt -l       # bara sessioner under mappen du står i
+claude-mgmt --fork   # Enter forkar i stället för att återuppta
 ```
 
 **Raderna:** varje rad visar
@@ -41,6 +42,7 @@ claude-mgmt -l     # bara sessioner under mappen du står i
 | mellanslag | markera eller avmarkera och gå ner |
 | `*` | markera eller avmarkera alla synliga |
 | Enter | återuppta (i arkivet och papperskorgen återställs sessionen först) |
+| `f` | forka: en ny session med en kopia av historiken, se nedan |
 | `d` | flytta till papperskorgen |
 | `a` | arkivera |
 | `r` | återställ (i arkivet och papperskorgen) |
@@ -55,6 +57,14 @@ claude-mgmt -l     # bara sessioner under mappen du står i
 `d` och `a` gäller de markerade sessionerna, även de som sökningen döljer just nu. Statusraden säger hur många som är dolda. Är inget markerat gäller de raden under markören.
 
 Innan något flyttas frågar appen och visar vilka sessioner det gäller. Svara `j` eller `n`.
+
+## Forka
+
+`f` startar Claude Code med `claude --resume <id> --fork-session` i sessionens mapp. Claude Code skapar då en ny session med en kopia av historiken. Originalet lämnas orört och finns kvar i listan.
+
+- **Öppna sessioner:** det går att forka en session som är öppen i en annan terminal, eftersom forken får ett eget id och aldrig skriver i originalet. Enter vägrar för sådana sessioner och hänvisar till `f`.
+- **Arkivet och papperskorgen:** där återställs sessionen först, precis som med Enter, eftersom Claude Code bara hittar sessioner i sin egen katalog.
+- **`--fork`:** med den flaggan forkar Enter också. Det syns i övre högra hörnet.
 
 ## Vad som flyttas
 

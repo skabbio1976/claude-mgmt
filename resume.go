@@ -9,10 +9,19 @@ import (
 	"syscall"
 )
 
-// checkResumable returns why s cannot be resumed, or nil.
-func checkResumable(s *Session) error {
-	if s.Live != nil {
-		return fmt.Errorf("sessionen är redan öppen i Claude Code (pid %d)", s.Live.PID)
+// execFn and lookPath are replaced in tests.
+var (
+	execFn   = syscall.Exec
+	lookPath = exec.LookPath
+)
+
+// checkResumable returns why s cannot be resumed, or forked when fork is
+// set, or nil. A fork may start from a session that is open elsewhere: it
+// gets a new id and never writes to the original. Resuming the same
+// session twice would have two processes appending to one transcript.
+func checkResumable(s *Session, fork bool) error {
+	if s.Live != nil && !fork {
+		return fmt.Errorf("sessionen är redan öppen i Claude Code (pid %d); f forkar den i stället", s.Live.PID)
 	}
 	if s.CWD == "" {
 		return errors.New("sessionen saknar uppgift om mapp")
@@ -24,18 +33,28 @@ func checkResumable(s *Session) error {
 	return nil
 }
 
-// resumeSession replaces this process with `claude --resume <id>`, started
-// in the session's directory: Claude Code only finds a session from the
-// directory it was started in.
-func resumeSession(s *Session) error {
-	bin, err := exec.LookPath("claude")
+// resumeArgs is the claude command line that resumes id, or with fork
+// starts a new session from a copy of its history.
+func resumeArgs(id string, fork bool) []string {
+	args := []string{"claude", "--resume", id}
+	if fork {
+		args = append(args, "--fork-session")
+	}
+	return args
+}
+
+// resumeSession replaces this process with claude resuming (or forking) s,
+// started in the session's directory: Claude Code only finds a session
+// from the directory it was started in.
+func resumeSession(s *Session, fork bool) error {
+	bin, err := lookPath("claude")
 	if err != nil {
 		return errors.New("hittar inte claude i PATH")
 	}
 	if err := os.Chdir(s.CWD); err != nil {
 		return fmt.Errorf("kan inte gå till %s: %w", s.CWD, err)
 	}
-	return syscall.Exec(bin, []string{"claude", "--resume", s.ID}, withPWD(os.Environ(), s.CWD))
+	return execFn(bin, resumeArgs(s.ID, fork), withPWD(os.Environ(), s.CWD))
 }
 
 // withPWD returns env with PWD set to dir. syscall.Exec passes the list as

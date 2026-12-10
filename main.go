@@ -18,12 +18,14 @@ var version string
 
 type config struct {
 	local   bool
+	fork    bool
 	version bool
 }
 
 func main() {
 	var cfg config
 	flag.BoolVarP(&cfg.local, "local", "l", false, "Visa bara sessioner under mappen du står i (växla med l)")
+	flag.BoolVarP(&cfg.fork, "fork", "f", false, "Låt Enter forka sessionen i stället för att återuppta den (som tangenten f)")
 	flag.BoolVarP(&cfg.version, "version", "v", false, "Visa version")
 	flag.Usage = func() {
 		fmt.Fprint(os.Stderr, `Användning: claude-mgmt [flaggor]
@@ -32,9 +34,14 @@ Listar Claude Code-sessioner från alla projekt. Välj en och tryck Enter för
 att återuppta den i mappen där den startades, eller markera flera med
 mellanslag och flytta dem till papperskorgen (d) eller arkivet (a).
 
+f forkar sessionen: Claude Code startar en ny session med en kopia av
+historiken (claude --resume ID --fork-session) och originalet lämnas orört.
+Det fungerar även för en session som är öppen i en annan terminal.
+
 Tangenter:
   ↑↓ j k        flytta            mellanslag  markera, * markera alla
-  enter         återuppta         d  papperskorg   a  arkivera   r  återställ
+  enter         återuppta         f  forka
+  d             papperskorg       a  arkivera      r  återställ
   /             sök               tab  byt vy: sessioner, arkiv, papperskorg
   l             bara aktuell mapp s  sortera efter tid eller storlek
   p             förhandsvisning   esc  rensa sökning/markeringar   q  avsluta
@@ -80,7 +87,7 @@ func claudeMgmt(cfg *config, args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 
-	final, err := tea.NewProgram(newModel(p, cwd, cfg.local), tea.WithAltScreen()).Run()
+	final, err := tea.NewProgram(newModel(p, cwd, cfg.local, cfg.fork), tea.WithAltScreen()).Run()
 	if err != nil {
 		fmt.Fprintln(stderr, "claude-mgmt:", err)
 		return 1
@@ -89,7 +96,7 @@ func claudeMgmt(cfg *config, args []string, stdout, stderr io.Writer) int {
 	if !ok || m.resume == nil {
 		return 0
 	}
-	if err := resumeSession(m.resume); err != nil {
+	if err := resumeSession(m.resume, m.fork); err != nil {
 		fmt.Fprintln(stderr, "claude-mgmt:", err)
 		return 1
 	}
