@@ -32,30 +32,30 @@ func (a action) dest() location {
 	}
 }
 
-// doneText describes, in Swedish, n sessions that the action has moved.
+// doneText describes n sessions that the action has moved or deleted.
 func (a action) doneText(n int) string {
 	one := n == 1
 	switch a {
 	case actTrash:
 		if one {
-			return "1 session flyttad till papperskorgen"
+			return "1 session moved to the trash"
 		}
-		return fmt.Sprintf("%d sessioner flyttade till papperskorgen", n)
+		return fmt.Sprintf("%d sessions moved to the trash", n)
 	case actArchive:
 		if one {
-			return "1 session arkiverad"
+			return "1 session archived"
 		}
-		return fmt.Sprintf("%d sessioner arkiverade", n)
+		return fmt.Sprintf("%d sessions archived", n)
 	case actEmpty:
 		if one {
-			return "1 session raderad för gott"
+			return "1 session deleted for good"
 		}
-		return fmt.Sprintf("%d sessioner raderade för gott", n)
+		return fmt.Sprintf("%d sessions deleted for good", n)
 	default:
 		if one {
-			return "1 session återställd"
+			return "1 session restored"
 		}
-		return fmt.Sprintf("%d sessioner återställda", n)
+		return fmt.Sprintf("%d sessions restored", n)
 	}
 }
 
@@ -165,6 +165,7 @@ type model struct {
 	local       bool // only sessions under startDir
 	bySize      bool
 	preview     bool
+	about       bool // the About tab, to the right of the trash
 	forkDefault bool // Enter forks instead of resuming (--fork)
 
 	confirm *confirmState
@@ -197,9 +198,9 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.scroll()
 	case purgedMsg:
 		if msg.err != nil {
-			m.setError("Kunde inte tömma papperskorgen: " + msg.err.Error())
+			m.setError("Could not empty the trash: " + msg.err.Error())
 		} else if msg.n > 0 {
-			m.setStatus(fmt.Sprintf("Tömde %s som legat mer än %d dagar i papperskorgen", sessionsWord(msg.n), trashDays))
+			m.setStatus(fmt.Sprintf("Deleted %s that had been in the trash for more than %d days", sessionsWord(msg.n), trashDays))
 		}
 		return m, loadCmd(m.p, locTrash)
 	case loadedMsg:
@@ -207,7 +208,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.loaded[msg.loc] = true
 		m.pruneMarks(msg.loc)
 		if msg.err != nil {
-			m.setError("Kunde inte läsa sessionerna: " + msg.err.Error())
+			m.setError("Could not read the sessions: " + msg.err.Error())
 		}
 		if msg.loc == m.view {
 			m.refresh()
@@ -239,10 +240,10 @@ func (m *model) opDone(res opResult) tea.Cmd {
 		parts = append(parts, res.act.doneText(n))
 	}
 	if n := len(res.skipped); n > 0 {
-		parts = append(parts, fmt.Sprintf("%d hoppades över eftersom de är öppna i Claude Code", n))
+		parts = append(parts, fmt.Sprintf("%d skipped because they are open in Claude Code", n))
 	}
 	if n := len(res.failed); n > 0 {
-		parts = append(parts, fmt.Sprintf("%d misslyckades: %s", n, strings.Join(res.failed, "; ")))
+		parts = append(parts, fmt.Sprintf("%d failed: %s", n, strings.Join(res.failed, "; ")))
 		m.setError(strings.Join(parts, " · "))
 	} else {
 		m.setStatus(strings.Join(parts, " · "))
@@ -257,6 +258,9 @@ func (m *model) opDone(res opResult) tea.Cmd {
 func (m *model) key(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 	if k.Type == tea.KeyCtrlC {
 		return m, tea.Quit
+	}
+	if m.about {
+		return m.aboutKey(k)
 	}
 	if m.confirm != nil {
 		return m.confirmKey(k)
@@ -297,7 +301,7 @@ func (m *model) key(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.startMove(actArchive)
 	case "r":
 		return m.restore()
-	case "T":
+	case "E":
 		m.startEmpty()
 	case "/":
 		m.searching = true
@@ -317,14 +321,16 @@ func (m *model) key(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "p":
 		m.preview = !m.preview
 		m.scroll()
+	case "?":
+		m.about = true
 	}
 	return m, nil
 }
 
 // runesKey handles several characters in one key event, which is how the
 // terminal reports fast typing or key repeat ("jjj"). They are handled one
-// at a time. After a key that opens a question the rest is dropped, so an
-// answer always takes a key press of its own; after / the rest becomes the
+// at a time. After a key that opens a question or the About tab the rest is
+// dropped, so it does not act on the list; after / the rest becomes the
 // search text. Pasted text means nothing in the list.
 func (m *model) runesKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 	if k.Paste {
@@ -338,7 +344,7 @@ func (m *model) runesKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.setQuery(m.query + printable(string(k.Runes[i+1:])))
 			break
 		}
-		if m.confirm != nil || m.resume != nil || cmd != nil {
+		if m.confirm != nil || m.resume != nil || m.about || cmd != nil {
 			break
 		}
 	}
@@ -375,21 +381,22 @@ func (m *model) searchKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-// confirmKey answers the open question. Emptying the trash cannot be
-// undone, so there only j or y says yes; Enter does nothing.
+// confirmKey answers the open question. Only y says yes: j is down in the
+// list, so it must never confirm by accident. Emptying the trash cannot be
+// undone, so there Enter does nothing either.
 func (m *model) confirmKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 	key := k.String()
 	if key == "enter" && m.confirm.act == actEmpty {
 		return m, nil
 	}
 	switch key {
-	case "j", "J", "y", "Y", "enter":
+	case "y", "Y", "enter":
 		c := m.confirm
 		m.confirm = nil
 		return m, m.opDone(runOp(m.p, c.act, m.view, c.targets))
 	case "n", "N", "esc", "q":
 		m.confirm = nil
-		m.setStatus("Avbrutet")
+		m.setStatus("Cancelled")
 		m.scroll()
 	}
 	return m, nil
@@ -437,16 +444,16 @@ func (m *model) targets() (list []*Session, skipped int) {
 func (m *model) startMove(act action) {
 	if act.dest() == m.view {
 		if act == actTrash {
-			m.setStatus("Sessionerna ligger redan i papperskorgen")
+			m.setStatus("These sessions are already in the trash")
 		} else {
-			m.setStatus("Sessionerna är redan arkiverade")
+			m.setStatus("These sessions are already archived")
 		}
 		return
 	}
 	list, skipped := m.targets()
 	if len(list) == 0 {
 		if skipped > 0 {
-			m.setError("Sessionen är öppen i Claude Code och kan inte flyttas")
+			m.setError("The session is open in Claude Code and cannot be moved")
 		}
 		return
 	}
@@ -458,11 +465,11 @@ func (m *model) startMove(act action) {
 // applies to every trashed session, also those the filter hides.
 func (m *model) startEmpty() {
 	if m.view != locTrash {
-		m.setStatus("T tömmer papperskorgen; byt till den med tab")
+		m.setStatus("E empties the trash; switch to it with tab")
 		return
 	}
 	if len(m.sessions[locTrash]) == 0 {
-		m.setStatus("Papperskorgen är redan tom")
+		m.setStatus("The trash is already empty")
 		return
 	}
 	all := make([]*Session, 0, len(m.sessions[locTrash]))
@@ -483,7 +490,7 @@ func (m *model) startEmpty() {
 // restore is the undo of a move and harms nothing.
 func (m *model) restore() (tea.Model, tea.Cmd) {
 	if m.view == locActive {
-		m.setStatus("r återställer från arkivet eller papperskorgen; byt vy med tab")
+		m.setStatus("r restores from the archive or the trash; switch view with tab")
 		return m, nil
 	}
 	list, _ := m.targets()
@@ -524,7 +531,7 @@ func (m *model) toggleMark() {
 		return
 	}
 	if s.Live != nil {
-		m.setError("Sessionen är öppen i Claude Code och kan inte markeras")
+		m.setError("The session is open in Claude Code and cannot be marked")
 		return
 	}
 	if marks := m.marks[m.view]; marks[s.key()] {
@@ -566,14 +573,42 @@ func (m *model) escape() {
 		m.setQuery("")
 	case len(m.marks[m.view]) > 0:
 		m.marks[m.view] = map[string]bool{}
-		m.setStatus("Markeringarna rensade")
+		m.setStatus("Marks cleared")
 	}
 }
 
+// tabIndex is the highlighted tab: the three session locations, then About.
+func (m *model) tabIndex() int {
+	if m.about {
+		return numLocations
+	}
+	return int(m.view)
+}
+
 func (m *model) switchView(d int) {
-	m.view = location((int(m.view) + d + numLocations) % numLocations)
+	const n = numLocations + 1
+	i := (m.tabIndex() + d + n) % n
 	m.cursor, m.offset = 0, 0
+	if i == numLocations {
+		m.about = true
+		return
+	}
+	m.about = false
+	m.view = location(i)
 	m.refresh()
+}
+
+// aboutKey handles the About tab. q quits; tab moves on. Other keys wait.
+func (m *model) aboutKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
+	switch k.String() {
+	case "q":
+		return m, tea.Quit
+	case "tab":
+		m.switchView(1)
+	case "shift+tab":
+		m.switchView(-1)
+	}
+	return m, nil
 }
 
 func (m *model) setQuery(q string) {
@@ -671,7 +706,7 @@ func sessionsWord(n int) string {
 	if n == 1 {
 		return "1 session"
 	}
-	return fmt.Sprintf("%d sessioner", n)
+	return fmt.Sprintf("%d sessions", n)
 }
 
 func dropLastWord(s string) string {

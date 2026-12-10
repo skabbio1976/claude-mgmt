@@ -48,6 +48,8 @@ func press(t *testing.T, m *model, keys ...string) tea.Cmd {
 			msg = tea.KeyMsg{Type: tea.KeyEsc}
 		case "tab":
 			msg = tea.KeyMsg{Type: tea.KeyTab}
+		case "shift+tab":
+			msg = tea.KeyMsg{Type: tea.KeyShiftTab}
 		case "backspace":
 			msg = tea.KeyMsg{Type: tea.KeyBackspace}
 		default:
@@ -68,9 +70,9 @@ func isQuit(cmd tea.Cmd) bool {
 
 func threeSessions() []*Session {
 	return []*Session{
-		testSession(idA, "Inloggning", "/home/u/web", time.Hour),
-		testSession(idB, "Rapport", "/home/u/docs", 2*time.Hour),
-		testSession(idC, "Skript", "/home/u/web/tools", 3*time.Hour),
+		testSession(idA, "Login", "/home/u/web", time.Hour),
+		testSession(idB, "Report", "/home/u/docs", 2*time.Hour),
+		testSession(idC, "Script", "/home/u/web/tools", 3*time.Hour),
 	}
 }
 
@@ -86,6 +88,10 @@ func TestMarkAndConfirm(t *testing.T) {
 	}
 	if got := m.confirm.targets[0].ID + m.confirm.targets[1].ID; got != idA+idB {
 		t.Errorf("targets in wrong order or wrong sessions: %s", got)
+	}
+	press(t, m, "j") // down in the list; must never answer yes
+	if m.confirm == nil {
+		t.Fatal("j confirmed the move")
 	}
 	press(t, m, "n")
 	if m.confirm != nil || len(m.marks[locActive]) != 2 {
@@ -132,16 +138,16 @@ func TestLiveSessionIsProtected(t *testing.T) {
 
 func TestSearchAndHiddenMarks(t *testing.T) {
 	m := newTestModel(t, testPaths(t), threeSessions()...)
-	press(t, m, "space") // mark Inloggning
-	press(t, m, "/", "r", "a", "p")
+	press(t, m, "space") // mark Login
+	press(t, m, "/", "r", "e", "p")
 	if !m.searching || len(m.visible) != 1 || m.visible[0].ID != idB {
 		t.Fatalf("search: searching=%v visible=%d", m.searching, len(m.visible))
 	}
 	press(t, m, "enter")
-	if m.searching || m.query != "rap" {
+	if m.searching || m.query != "rep" {
 		t.Errorf("enter should keep the filter: searching=%v query=%q", m.searching, m.query)
 	}
-	if !strings.Contains(m.statusLine(), "1 dolda av filtret") {
+	if !strings.Contains(m.statusLine(), "1 hidden by the filter") {
 		t.Errorf("status line should mention the hidden mark: %q", m.statusLine())
 	}
 	list, _ := m.targets()
@@ -192,12 +198,12 @@ func TestEnterResumes(t *testing.T) {
 
 func TestEnterMissingDirectory(t *testing.T) {
 	list := threeSessions()
-	list[0].CWD = filepath.Join(t.TempDir(), "borta")
+	list[0].CWD = filepath.Join(t.TempDir(), "gone")
 	m := newTestModel(t, testPaths(t), list...)
 	if cmd := press(t, m, "enter"); isQuit(cmd) || m.resume != nil || !m.isErr {
 		t.Errorf("enter on a missing folder: quit=%v resume=%v isErr=%v", isQuit(cmd), m.resume, m.isErr)
 	}
-	if !strings.Contains(m.status, "finns inte längre") {
+	if !strings.Contains(m.status, "no longer exists") {
 		t.Errorf("status = %q", m.status)
 	}
 }
@@ -214,10 +220,10 @@ func TestTrashFlow(t *testing.T) {
 	}
 	m := newTestModel(t, p, list...)
 	press(t, m, "space", "space", "d")
-	if cmd := press(t, m, "j"); cmd == nil {
+	if cmd := press(t, m, "y"); cmd == nil {
 		t.Fatal("confirm did not reload the lists")
 	}
-	if m.isErr || !strings.Contains(m.status, "2 sessioner flyttade till papperskorgen") {
+	if m.isErr || !strings.Contains(m.status, "2 sessions moved to the trash") {
 		t.Errorf("after move: isErr=%v status=%q", m.isErr, m.status)
 	}
 	if len(m.sessions[locActive]) != 1 || len(m.marks[locActive]) != 0 {
@@ -234,7 +240,7 @@ func TestResumeFromArchive(t *testing.T) {
 	p := testPaths(t)
 	cwd := t.TempDir()
 	enc := encodeProjectDir(cwd)
-	makeSession(t, p.root(locArchive), enc, idA, userRec(cwd, "2026-12-01T10:00:00Z", "arkiverad"))
+	makeSession(t, p.root(locArchive), enc, idA, userRec(cwd, "2026-12-01T10:00:00Z", "archived"))
 	archived, err := scanLocation(p, locArchive)
 	if err != nil || len(archived) != 1 {
 		t.Fatalf("archive scan: %v, %d sessions", err, len(archived))
@@ -274,7 +280,7 @@ func TestViewFits(t *testing.T) {
 	for _, sz := range sizes {
 		list := threeSessions()
 		list[0].Live = &liveInfo{PID: 1}
-		list[1].Title = strings.Repeat("Väldigt lång titel med å ä ö ", 10) + "\x1b[31mröd\x1b[0m"
+		list[1].Title = strings.Repeat("A very long title with å ä ö ", 10) + "\x1b[31mred\x1b[0m"
 		list[1].FirstPrompt = strings.Repeat("prompt ", 200)
 		m := newTestModel(t, testPaths(t), list...)
 		m.width, m.height = sz[0], sz[1]
@@ -283,8 +289,9 @@ func TestViewFits(t *testing.T) {
 			"list":    func() {},
 			"search":  func() { m.searching, m.query = true, "a" },
 			"confirm": func() { m.searching, m.query = false, ""; press(t, m, "d") },
+			"about":   func() { m.about = true },
 		}
-		for _, name := range []string{"list", "search", "confirm"} {
+		for _, name := range []string{"list", "search", "confirm", "about"} {
 			states[name]()
 			m.scroll()
 			view := m.View()
@@ -305,14 +312,14 @@ func TestViewFits(t *testing.T) {
 }
 
 func TestHumanSizeAndRelTime(t *testing.T) {
-	sizes := map[int64]string{0: "0 B", 1023: "1023 B", 1536: "1,5 KB", 5 << 20: "5,0 MB", 3 << 30: "3,0 GB"}
+	sizes := map[int64]string{0: "0 B", 1023: "1023 B", 1536: "1.5 KB", 5 << 20: "5.0 MB", 3 << 30: "3.0 GB"}
 	for n, want := range sizes {
 		if got := humanSize(n); got != want {
 			t.Errorf("humanSize(%d) = %q, want %q", n, got, want)
 		}
 	}
 	times := map[time.Duration]string{
-		10 * time.Second: "nyss", 5 * time.Minute: "5 min", 3 * time.Hour: "3 tim", 50 * time.Hour: "2 d",
+		10 * time.Second: "just now", 5 * time.Minute: "5 min ago", 3 * time.Hour: "3 h ago", 50 * time.Hour: "2 d ago",
 	}
 	for ago, want := range times {
 		if got := relTime(testNow.Add(-ago), testNow); got != want {
@@ -332,7 +339,7 @@ func TestGroupedKeys(t *testing.T) {
 	if m.cursor != 2 {
 		t.Errorf("jj moved the cursor to %d, want 2", m.cursor)
 	}
-	press(t, m, "gdj")
+	press(t, m, "gdy")
 	if m.confirm == nil {
 		t.Fatal("d inside a group did not ask")
 	}
@@ -340,8 +347,8 @@ func TestGroupedKeys(t *testing.T) {
 		t.Errorf("g before d should put the cursor on the first row: %+v", m.confirm.targets)
 	}
 	press(t, m, "n")
-	press(t, m, "/rap")
-	if !m.searching || m.query != "rap" || len(m.visible) != 1 {
+	press(t, m, "/rep")
+	if !m.searching || m.query != "rep" || len(m.visible) != 1 {
 		t.Errorf("/ inside a group: searching=%v query=%q visible=%d", m.searching, m.query, len(m.visible))
 	}
 	press(t, m, "esc")
@@ -379,7 +386,7 @@ func TestForkOpenSession(t *testing.T) {
 	if cmd := press(t, m, "enter"); isQuit(cmd) || m.resume != nil {
 		t.Fatal("enter resumed a session that is already open")
 	}
-	if !strings.Contains(m.status, "f forkar") {
+	if !strings.Contains(m.status, "press f to fork") {
 		t.Errorf("the refusal should point to f: %q", m.status)
 	}
 	if cmd := press(t, m, "f"); !isQuit(cmd) || m.resume == nil || !m.fork {
@@ -392,7 +399,7 @@ func TestForkFlag(t *testing.T) {
 	list[0].CWD = t.TempDir()
 	m := newTestModel(t, testPaths(t), list...)
 	m.forkDefault = true
-	if !strings.Contains(m.headerLine(), "enter forkar") || !strings.Contains(m.helpLine(), "enter/f forka") {
+	if !strings.Contains(m.headerLine(), "enter forks") || !strings.Contains(m.helpLine(), "enter/f fork") {
 		t.Errorf("fork mode not shown: header %q, help %q", m.headerLine(), m.helpLine())
 	}
 	if cmd := press(t, m, "enter"); !isQuit(cmd) || !m.fork {
@@ -402,7 +409,7 @@ func TestForkFlag(t *testing.T) {
 
 func TestForkMissingDirectory(t *testing.T) {
 	list := threeSessions()
-	list[0].CWD = filepath.Join(t.TempDir(), "borta")
+	list[0].CWD = filepath.Join(t.TempDir(), "gone")
 	m := newTestModel(t, testPaths(t), list...)
 	if cmd := press(t, m, "f"); isQuit(cmd) || m.resume != nil || !m.isErr {
 		t.Errorf("f on a missing folder: quit=%v resume=%v isErr=%v", isQuit(cmd), m.resume, m.isErr)
@@ -414,7 +421,7 @@ func TestForkFromArchive(t *testing.T) {
 	p := testPaths(t)
 	cwd := t.TempDir()
 	enc := encodeProjectDir(cwd)
-	makeSession(t, p.root(locArchive), enc, idA, userRec(cwd, "2026-12-01T10:00:00Z", "arkiverad"))
+	makeSession(t, p.root(locArchive), enc, idA, userRec(cwd, "2026-12-01T10:00:00Z", "archived"))
 	archived, err := scanLocation(p, locArchive)
 	if err != nil || len(archived) != 1 {
 		t.Fatalf("archive scan: %v, %d sessions", err, len(archived))
@@ -434,9 +441,9 @@ func TestForkFromArchive(t *testing.T) {
 func TestEmptyTrash(t *testing.T) {
 	p := testPaths(t)
 	for _, id := range []string{idA, idB} {
-		makeSession(t, p.root(locTrash), "-w", id, userRec("/w", "2026-12-01T10:00:00Z", "slängd "+id[:1]))
+		makeSession(t, p.root(locTrash), "-w", id, userRec("/w", "2026-12-01T10:00:00Z", "binned "+id[:1]))
 	}
-	makeSession(t, p.claude, "-w", idC, userRec("/w", "2026-12-01T10:00:00Z", "aktiv"))
+	makeSession(t, p.claude, "-w", idC, userRec("/w", "2026-12-01T10:00:00Z", "active"))
 	trashed, err := scanLocation(p, locTrash)
 	if err != nil || len(trashed) != 2 {
 		t.Fatalf("trash scan: %v, %d sessions", err, len(trashed))
@@ -445,28 +452,28 @@ func TestEmptyTrash(t *testing.T) {
 	m := newTestModel(t, p, active...)
 	m.sessions[locTrash] = trashed
 
-	press(t, m, "T")
+	press(t, m, "E")
 	if m.confirm != nil {
-		t.Fatal("T outside the trash view asked to empty it")
+		t.Fatal("E outside the trash view asked to empty it")
 	}
 	press(t, m, "tab", "tab", "/", "a", "enter") // a filter that hides one of them
-	press(t, m, "T")
+	press(t, m, "E")
 	if m.confirm == nil || m.confirm.act != actEmpty || len(m.confirm.targets) != 2 {
 		t.Fatalf("confirm = %+v, want both trashed sessions", m.confirm)
 	}
-	if !strings.Contains(strings.Join(m.confirmLines(), "\n"), "går inte att ångra") {
+	if !strings.Contains(strings.Join(m.confirmLines(), "\n"), "cannot be undone") {
 		t.Error("the question does not say it cannot be undone")
 	}
-	press(t, m, "enter")
+	press(t, m, "enter", "j")
 	if m.confirm == nil {
-		t.Fatal("enter emptied the trash; only j may")
+		t.Fatal("enter or j emptied the trash; only y may")
 	}
 	press(t, m, "n")
 	if len(m.sessions[locTrash]) != 2 {
 		t.Fatal("n deleted something")
 	}
-	press(t, m, "T", "j")
-	if m.isErr || !strings.Contains(m.status, "2 sessioner raderade för gott") {
+	press(t, m, "E", "y")
+	if m.isErr || !strings.Contains(m.status, "2 sessions deleted for good") {
 		t.Errorf("after j: isErr=%v status=%q", m.isErr, m.status)
 	}
 	if left, _ := scanLocation(p, locTrash); len(left) != 0 {
@@ -475,8 +482,103 @@ func TestEmptyTrash(t *testing.T) {
 	if still, _ := scanLocation(p, locActive); len(still) != 1 {
 		t.Errorf("active sessions = %d, want 1", len(still))
 	}
-	press(t, m, "T")
-	if m.confirm != nil || m.status != "Papperskorgen är redan tom" {
-		t.Errorf("T on an empty trash: confirm=%+v status=%q", m.confirm, m.status)
+	press(t, m, "E")
+	if m.confirm != nil || m.status != "The trash is already empty" {
+		t.Errorf("E on an empty trash: confirm=%+v status=%q", m.confirm, m.status)
+	}
+}
+
+func TestAbout(t *testing.T) {
+	m := newTestModel(t, testPaths(t), threeSessions()...)
+	if !strings.Contains(m.helpLine(), "? about") {
+		t.Errorf("help should mention the about key: %q", m.helpLine())
+	}
+	press(t, m, "?")
+	if !m.about {
+		t.Fatal("? did not open the about screen")
+	}
+	view := m.View()
+	for _, want := range []string{"ABOUT", "claude-mgmt.nfo", "created by", "skabbio76", "protection", "none"} {
+		if !strings.Contains(view, want) {
+			t.Errorf("about view missing %q", want)
+		}
+	}
+	lines := strings.Split(view, "\n")
+	if len(lines) != m.height {
+		t.Errorf("about view is %d lines, height %d", len(lines), m.height)
+	}
+	if !strings.Contains(m.headerLine(), "About") || !strings.Contains(m.helpLine(), "switch tab") {
+		t.Errorf("about chrome: header %q help %q", m.headerLine(), m.helpLine())
+	}
+	// d stays on the tab and does not ask to trash.
+	press(t, m, "d")
+	if !m.about || m.confirm != nil {
+		t.Fatalf("d on Om: about=%v confirm=%v", m.about, m.confirm)
+	}
+	if cmd := press(t, m, "q"); !isQuit(cmd) {
+		t.Fatal("q should quit from the Om tab")
+	}
+}
+
+func TestAboutTabOrder(t *testing.T) {
+	m := newTestModel(t, testPaths(t), threeSessions()...)
+	press(t, m, "tab", "tab", "tab")
+	if !m.about || m.view != locTrash {
+		t.Fatalf("third tab: about=%v view=%d, want Om after the trash", m.about, m.view)
+	}
+	press(t, m, "tab")
+	if m.about || m.view != locActive {
+		t.Fatalf("tab from Om: about=%v view=%d, want sessions", m.about, m.view)
+	}
+	press(t, m, "shift+tab")
+	if !m.about {
+		t.Fatal("shift+tab from sessions should land on Om")
+	}
+	press(t, m, "shift+tab")
+	if m.about || m.view != locTrash {
+		t.Fatalf("shift+tab from Om: about=%v view=%d, want trash", m.about, m.view)
+	}
+	// ? jumps to Om from whatever session tab is open.
+	press(t, m, "shift+tab", "?")
+	if !m.about || m.view != locArchive {
+		t.Fatalf("? from archive: about=%v view=%d", m.about, m.view)
+	}
+	// A grouped ?d opens Om and does not ask to trash.
+	m.about = false
+	m.view = locActive
+	press(t, m, "?d")
+	if !m.about || m.confirm != nil {
+		t.Fatalf("grouped ?d: about=%v confirm=%v", m.about, m.confirm)
+	}
+}
+
+func TestNFOFrameAligned(t *testing.T) {
+	for _, logo := range [][]string{logoClaude, logoMGMT, joinGlyphs(glyphSmall)} {
+		w := lipgloss.Width(logo[0])
+		for _, line := range logo {
+			if lipgloss.Width(line) != w {
+				t.Errorf("logo row %q is %d wide, want %d", line, lipgloss.Width(line), w)
+			}
+		}
+	}
+	sizes := [][2]int{{40, 10}, {72, 18}, {80, 24}, {100, 30}, {160, 50}}
+	for _, sz := range sizes {
+		lines := nfoFrame(sz[0], sz[1])
+		if len(lines) == 0 || len(lines) > sz[1] {
+			t.Errorf("%dx%d: %d frame lines", sz[0], sz[1], len(lines))
+			continue
+		}
+		w := lipgloss.Width(lines[0])
+		if w > sz[0] {
+			t.Errorf("%dx%d: frame is %d wide", sz[0], sz[1], w)
+		}
+		for i, line := range lines {
+			if lipgloss.Width(line) != w {
+				t.Errorf("%dx%d: line %d is %d wide, want %d", sz[0], sz[1], i, lipgloss.Width(line), w)
+			}
+		}
+		if !strings.Contains(strings.Join(lines, "\n"), "skabbio76") {
+			t.Errorf("%dx%d: credit missing", sz[0], sz[1])
+		}
 	}
 }

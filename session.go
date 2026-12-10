@@ -124,14 +124,14 @@ func loadSession(p paths, s *Session) {
 	f, err := os.Open(s.Path)
 	if err != nil {
 		s.ReadErr = err
-		s.Title = "(kunde inte läsas)"
+		s.Title = "(could not be read)"
 		return
 	}
 	defer f.Close()
 	info, err := f.Stat()
 	if err != nil {
 		s.ReadErr = err
-		s.Title = "(kunde inte läsas)"
+		s.Title = "(could not be read)"
 		return
 	}
 	s.ModTime = info.ModTime()
@@ -192,7 +192,7 @@ func loadSession(p paths, s *Session) {
 	case s.LastPrompt != "" && !strings.HasPrefix(s.LastPrompt, "/"):
 		s.Title = s.LastPrompt
 	default:
-		s.Title = "(tom session)"
+		s.Title = "(empty session)"
 	}
 	s.Title = oneLine(s.Title)
 

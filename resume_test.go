@@ -13,7 +13,7 @@ func TestCheckResumable(t *testing.T) {
 	dir := t.TempDir()
 	open := &Session{ID: idA, CWD: dir, Live: &liveInfo{PID: 7}}
 	closed := &Session{ID: idB, CWD: dir}
-	gone := &Session{ID: idC, CWD: filepath.Join(dir, "borta")}
+	gone := &Session{ID: idC, CWD: filepath.Join(dir, "gone")}
 	nowhere := &Session{ID: idC}
 	tests := []struct {
 		name string

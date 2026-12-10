@@ -45,7 +45,7 @@ func TestMoveRoundTrip(t *testing.T) {
 	makeSession(t, p.claude, enc, idA, userRec("/home/u/proj", "2026-10-01T10:00:00Z", "a"))
 	makeSession(t, p.claude, enc, idB, userRec("/home/u/proj", "2026-10-01T10:00:00Z", "b"))
 	memory := filepath.Join(p.claude, "projects", enc, "memory", "MEMORY.md")
-	writeFile(t, memory, "# minne")
+	writeFile(t, memory, "# memory")
 
 	now := time.Now().Add(-time.Hour).Truncate(time.Second)
 	s := &Session{ID: idA, Enc: enc, Loc: locActive}
@@ -97,7 +97,7 @@ func TestMoveRefusesOverwrite(t *testing.T) {
 	p := testPaths(t)
 	makeSession(t, p.claude, "-w", idA, userRec("/w", "2026-12-01T10:00:00Z", "a"))
 	existing := filepath.Join(p.root(locArchive), "projects", "-w", idA+".jsonl")
-	writeFile(t, existing, "annan")
+	writeFile(t, existing, "other")
 
 	s := &Session{ID: idA, Enc: "-w", Loc: locActive}
 	if err := moveSession(p, s, locArchive, time.Now()); err == nil {
@@ -106,7 +106,7 @@ func TestMoveRefusesOverwrite(t *testing.T) {
 	if got := partsUnder(t, p.claude, "-w", idA); !allTrue(got) {
 		t.Errorf("source parts after refused move = %v", got)
 	}
-	if b, _ := os.ReadFile(existing); string(b) != "annan" {
+	if b, _ := os.ReadFile(existing); string(b) != "other" {
 		t.Error("existing file was changed")
 	}
 }
@@ -185,9 +185,9 @@ func TestSessionPartsRejectsBadInput(t *testing.T) {
 func TestPurgeTrash(t *testing.T) {
 	p := testPaths(t)
 	trash := p.root(locTrash)
-	makeSession(t, trash, "-w", idA, userRec("/w", "2026-10-01T10:00:00Z", "gammal"))
-	makeSession(t, trash, "-w", idB, userRec("/w", "2026-10-01T10:00:00Z", "ny"))
-	makeSession(t, p.claude, "-w", idC, userRec("/w", "2026-10-01T10:00:00Z", "aktiv"))
+	makeSession(t, trash, "-w", idA, userRec("/w", "2026-10-01T10:00:00Z", "old"))
+	makeSession(t, trash, "-w", idB, userRec("/w", "2026-10-01T10:00:00Z", "new"))
+	makeSession(t, p.claude, "-w", idC, userRec("/w", "2026-10-01T10:00:00Z", "active"))
 	stray := filepath.Join(trash, "projects", "-w", "notes.jsonl")
 	writeFile(t, stray, "{}")
 
@@ -263,12 +263,12 @@ func TestMoveRefusesDuplicateID(t *testing.T) {
 func TestRenameNoReplace(t *testing.T) {
 	dir := t.TempDir()
 	from, to := filepath.Join(dir, "a"), filepath.Join(dir, "b")
-	writeFile(t, from, "ny")
-	writeFile(t, to, "gammal")
+	writeFile(t, from, "new")
+	writeFile(t, to, "old")
 	if err := renameNoReplace(from, to); err == nil {
 		t.Fatal("rename replaced an existing file")
 	}
-	if b, _ := os.ReadFile(to); string(b) != "gammal" {
+	if b, _ := os.ReadFile(to); string(b) != "old" {
 		t.Errorf("existing file now holds %q", b)
 	}
 	mkdir(t, filepath.Join(dir, "emptydir"))
@@ -287,7 +287,7 @@ func TestDeleteTrashed(t *testing.T) {
 	makeSession(t, trash, "-v", idB, userRec("/v", "2026-12-01T10:00:00Z", "b"))
 	makeSession(t, p.claude, "-w", idC, userRec("/w", "2026-12-01T10:00:00Z", "c"))
 	memory := filepath.Join(p.claude, "projects", "-w", "memory", "MEMORY.md")
-	writeFile(t, memory, "# minne")
+	writeFile(t, memory, "# memory")
 
 	if err := deleteTrashed(p, &Session{ID: idC, Enc: "-w", Loc: locActive}); err == nil {
 		t.Fatal("deleted a session that is not in the trash")

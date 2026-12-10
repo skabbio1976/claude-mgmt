@@ -21,13 +21,26 @@ var (
 	styleErr    = lipgloss.NewStyle().Foreground(lipgloss.Color("9"))
 	styleBox    = lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).
 			BorderForeground(lipgloss.Color("11")).Padding(0, 1)
+
+	// NFO colors are the classic ANSI set: cyan frame, white text, yellow credit.
+	styleNFOFrame  = lipgloss.NewStyle().Foreground(lipgloss.Color("14"))
+	styleNFOLogo   = lipgloss.NewStyle().Foreground(lipgloss.Color("15")).Bold(true)
+	styleNFOSub    = lipgloss.NewStyle().Foreground(lipgloss.Color("14")).Bold(true)
+	styleNFORule   = lipgloss.NewStyle().Foreground(lipgloss.Color("6"))
+	styleNFOLabel  = lipgloss.NewStyle().Foreground(lipgloss.Color("6"))
+	styleNFOValue  = lipgloss.NewStyle().Foreground(lipgloss.Color("15"))
+	styleNFOCredit = lipgloss.NewStyle().Foreground(lipgloss.Color("11"))
+	styleNFOHandle = lipgloss.NewStyle().Foreground(lipgloss.Color("11")).Bold(true)
 )
 
-var viewNames = [numLocations]string{"Sessioner", "Arkiv", "Papperskorg"}
+var viewNames = [numLocations]string{"Sessions", "Archive", "Trash"}
 
 func (m *model) View() string {
 	if m.width <= 0 || m.height <= 0 {
 		return ""
+	}
+	if m.about {
+		return m.aboutTab()
 	}
 	lines := []string{m.headerLine()}
 	if m.searching || m.query != "" {
@@ -83,24 +96,30 @@ func (m *model) headerLine() string {
 			label = fmt.Sprintf("%s %d", name, len(m.sessions[i]))
 		}
 		label = " " + label + " "
-		if location(i) == m.view {
+		if !m.about && location(i) == m.view {
 			tabs = append(tabs, styleTabOn.Render(label))
 		} else {
 			tabs = append(tabs, styleFaint.Render(label))
 		}
 	}
+	about := " About "
+	if m.about {
+		tabs = append(tabs, styleTabOn.Render(about))
+	} else {
+		tabs = append(tabs, styleFaint.Render(about))
+	}
 	left := styleBold.Render("claude-mgmt") + "  " + strings.Join(tabs, " ")
-	scope := "alla projekt"
+	scope := "all projects"
 	if m.local {
 		scope = "under " + sanitize(m.p.tildePath(m.startDir))
 	}
-	order := "senast aktiv"
+	order := "last active"
 	if m.bySize {
-		order = "storlek"
+		order = "size"
 	}
 	right := scope + " · " + order
 	if m.forkDefault {
-		right += " · enter forkar"
+		right += " · enter forks"
 	}
 	gap := m.width - lipgloss.Width(left) - lipgloss.Width(right)
 	if gap < 2 {
@@ -113,14 +132,14 @@ func (m *model) searchLine() string {
 	if m.searching {
 		return fit("/ "+sanitize(m.query)+"█", m.width)
 	}
-	return styleFaint.Render(fit("filter: "+sanitize(m.query)+"   (/ ändrar, esc rensar)", m.width))
+	return styleFaint.Render(fit("filter: "+sanitize(m.query)+"   (/ edits, esc clears)", m.width))
 }
 
 func (m *model) listLines(h int) []string {
 	lines := make([]string, 0, h)
 	switch {
 	case !m.loaded[m.view]:
-		lines = append(lines, styleFaint.Render(" Läser sessioner…"))
+		lines = append(lines, styleFaint.Render(" Reading sessions…"))
 	case len(m.visible) == 0:
 		lines = append(lines, styleFaint.Render(" "+m.emptyText()))
 	default:
@@ -140,15 +159,15 @@ func (m *model) listLines(h int) []string {
 func (m *model) emptyText() string {
 	switch {
 	case m.query != "":
-		return "Inga träffar på " + fmt.Sprintf("%q", m.query) // %q escapes control characters
+		return "No matches for " + fmt.Sprintf("%q", m.query) // %q escapes control characters
 	case m.local && len(m.sessions[m.view]) > 0:
-		return "Inga sessioner under " + sanitize(m.p.tildePath(m.startDir)) + " (l visar alla projekt)"
+		return "No sessions under " + sanitize(m.p.tildePath(m.startDir)) + " (l shows all projects)"
 	case m.view == locArchive:
-		return "Arkivet är tomt"
+		return "The archive is empty"
 	case m.view == locTrash:
-		return "Papperskorgen är tom"
+		return "The trash is empty"
 	}
-	return "Inga sessioner"
+	return "No sessions"
 }
 
 // row renders one session: mark, open marker, time, project, branch, size
@@ -211,11 +230,11 @@ func (m *model) confirmLines() []string {
 	var question string
 	switch c.act {
 	case actArchive:
-		question = fmt.Sprintf("Arkivera %s?", sessionsWord(n))
+		question = fmt.Sprintf("Archive %s?", sessionsWord(n))
 	case actEmpty:
-		question = fmt.Sprintf("Töm papperskorgen? %s raderas för gott.", capitalize(sessionsWord(n)))
+		question = fmt.Sprintf("Empty the trash? %s will be deleted for good.", capitalize(sessionsWord(n)))
 	default:
-		question = fmt.Sprintf("Flytta %s till papperskorgen?", sessionsWord(n))
+		question = fmt.Sprintf("Move %s to the trash?", sessionsWord(n))
 	}
 	body := []string{styleBold.Render(fit(question, inner))}
 	var total int64
@@ -228,21 +247,21 @@ func (m *model) confirmLines() []string {
 		}
 	}
 	if n > shown {
-		body = append(body, fmt.Sprintf("…och %d till", n-shown))
+		body = append(body, fmt.Sprintf("…and %d more", n-shown))
 	}
-	info := "Totalt " + humanSize(total) + ". "
-	answer := "[j] ja   [n] nej"
+	info := "Total " + humanSize(total) + ". "
+	answer := "[y] yes   [n] no"
 	switch c.act {
 	case actTrash:
-		info += fmt.Sprintf("Papperskorgen töms efter %d dagar.", trashDays)
+		info += fmt.Sprintf("The trash is emptied after %d days.", trashDays)
 	case actEmpty:
-		info += "Det går inte att ångra."
-		answer = "[j] ja, radera   [n] nej"
+		info += "This cannot be undone."
+		answer = "[y] yes, delete   [n] no"
 	default:
-		info += "Arkivet töms aldrig och Claude Code rensar det inte."
+		info += "The archive is never emptied and Claude Code does not clean it up."
 	}
 	if c.skipped > 0 {
-		info += fmt.Sprintf(" %d öppna sessioner hoppas över.", c.skipped)
+		info += fmt.Sprintf(" %d open sessions are skipped.", c.skipped)
 	}
 	infoLine := styleFaint.Render(fit(info, inner))
 	if c.act == actEmpty {
@@ -261,21 +280,21 @@ func (m *model) previewLines(h int) []string {
 		add(styleBold.Render(sanitize(s.Title)))
 		where := sanitize(m.p.tildePath(s.CWD))
 		if where == "" {
-			where = "(okänd mapp)"
+			where = "(unknown folder)"
 		}
 		if s.Branch != "" && s.Branch != "HEAD" {
 			where += " · " + sanitize(s.Branch)
 		}
 		add(where)
-		dates := "Senast aktiv " + fmtTime(s.LastActive)
+		dates := "Last active " + fmtTime(s.LastActive)
 		if !s.Created.IsZero() {
-			dates = "Skapad " + fmtTime(s.Created) + " · " + strings.ToLower(dates[:1]) + dates[1:]
+			dates = "Created " + fmtTime(s.Created) + " · " + strings.ToLower(dates[:1]) + dates[1:]
 		}
 		add(dates)
 		add(humanSize(s.Size) + " · " + s.ID)
 		add(m.stateText(s))
 		if s.Live != nil {
-			add(styleLive.Render(fmt.Sprintf("● Öppen i Claude Code (pid %d) · f forkar den", s.Live.PID)))
+			add(styleLive.Render(fmt.Sprintf("● Open in Claude Code (pid %d) · f forks it", s.Live.PID)))
 		}
 		text := func(label, t string) {
 			if t == "" {
@@ -284,11 +303,11 @@ func (m *model) previewLines(h int) []string {
 			wrapped := ansi.Wrap(styleFaint.Render(label+":")+" "+sanitize(t), w, "")
 			lines = append(lines, strings.Split(wrapped, "\n")...)
 		}
-		text("Första prompt", s.FirstPrompt)
+		text("First prompt", s.FirstPrompt)
 		if s.LastPrompt != s.FirstPrompt {
-			text("Senaste prompt", s.LastPrompt)
+			text("Last prompt", s.LastPrompt)
 		}
-		text("Senaste svar", s.LastReply)
+		text("Last reply", s.LastReply)
 	}
 	if len(lines) > h {
 		lines = lines[:h]
@@ -304,22 +323,22 @@ func (m *model) stateText(s *Session) string {
 	age := int(m.now().Sub(s.ModTime).Hours() / 24)
 	switch s.Loc {
 	case locArchive:
-		return "Arkiverad " + fmtTime(s.ModTime) + " · rensas aldrig"
+		return "Archived " + fmtTime(s.ModTime) + " · never cleaned up"
 	case locTrash:
 		left := trashDays - age
 		if left <= 0 {
-			return "Slängd " + fmtTime(s.ModTime) + " · töms nästa gång claude-mgmt startar"
+			return "Trashed " + fmtTime(s.ModTime) + " · deleted the next time claude-mgmt starts"
 		}
-		return "Slängd " + fmtTime(s.ModTime) + " · töms om " + daysWord(left)
+		return "Trashed " + fmtTime(s.ModTime) + " · deleted in " + daysWord(left)
 	}
 	if m.p.cleanupDays <= 0 {
 		return ""
 	}
 	left := m.p.cleanupDays - age
 	if left <= 0 {
-		return styleErr.Render("Rensas av Claude Code nästa gång den startar · arkivera för att behålla")
+		return styleErr.Render("Claude Code deletes it the next time it starts · archive it to keep it")
 	}
-	text := "Rensas av Claude Code om " + daysWord(left) + " om den inte används"
+	text := "Claude Code deletes it in " + daysWord(left) + " unless it is used"
 	if left <= 7 {
 		return styleErr.Render(text)
 	}
@@ -329,9 +348,9 @@ func (m *model) stateText(s *Session) string {
 func (m *model) statusLine() string {
 	left := m.status
 	if left == "" && !m.loaded[m.view] {
-		left = "Läser sessioner…"
+		left = "Reading sessions…"
 	}
-	right := fmt.Sprintf("%d av %d", len(m.visible), len(m.sessions[m.view]))
+	right := fmt.Sprintf("%d of %d", len(m.visible), len(m.sessions[m.view]))
 	if n := len(m.marks[m.view]); n > 0 {
 		shown := 0
 		for _, s := range m.visible {
@@ -339,9 +358,9 @@ func (m *model) statusLine() string {
 				shown++
 			}
 		}
-		marked := fmt.Sprintf("%d markerade", n)
+		marked := fmt.Sprintf("%d marked", n)
 		if hidden := n - shown; hidden > 0 {
-			marked += fmt.Sprintf(" (%d dolda av filtret)", hidden)
+			marked += fmt.Sprintf(" (%d hidden by the filter)", hidden)
 		}
 		right = marked + " · " + right
 	}
@@ -356,18 +375,20 @@ func (m *model) statusLine() string {
 func (m *model) helpLine() string {
 	var keys string
 	switch {
+	case m.about:
+		keys = "tab/shift+tab switch tab · q quit"
 	case m.confirm != nil && m.confirm.act == actEmpty:
-		keys = "j radera för gott · n/esc avbryt"
+		keys = "y delete for good · n/esc cancel"
 	case m.confirm != nil:
-		keys = "j/enter bekräfta · n/esc avbryt"
+		keys = "y/enter confirm · n/esc cancel"
 	case m.searching:
-		keys = "skriv för att söka · enter klar · esc rensa · ↑↓ flytta"
+		keys = "type to search · enter done · esc clear · ↑↓ move"
 	case m.view == locActive:
-		keys = "mellanslag markera · * alla · " + m.enterHelp("") + " · d papperskorg · a arkivera · / sök · tab vy · l lokalt · s sortera · p förhandsvisning · q avsluta"
+		keys = "? about · space mark · * all · " + m.enterHelp("") + " · d trash · a archive · / search · tab view · l local · s sort · p preview · q quit"
 	case m.view == locArchive:
-		keys = "mellanslag markera · * alla · " + m.enterHelp("återställ och ") + " · r återställ · d papperskorg · / sök · tab vy · l lokalt · s sortera · p förhandsvisning · q avsluta"
+		keys = "? about · space mark · * all · " + m.enterHelp("restore and ") + " · r restore · d trash · / search · tab view · l local · s sort · p preview · q quit"
 	default:
-		keys = "mellanslag markera · * alla · " + m.enterHelp("återställ och ") + " · r återställ · a arkivera · T töm · / sök · tab vy · l lokalt · s sortera · p förhandsvisning · q avsluta"
+		keys = "? about · space mark · * all · " + m.enterHelp("restore and ") + " · r restore · a archive · E empty · / search · tab view · l local · s sort · p preview · q quit"
 	}
 	return styleFaint.Render(fit(keys, m.width))
 }
@@ -375,9 +396,9 @@ func (m *model) helpLine() string {
 // enterHelp describes Enter and f, which fork when --fork is set.
 func (m *model) enterHelp(prefix string) string {
 	if m.forkDefault {
-		return "enter/f " + prefix + "forka"
+		return "enter/f " + prefix + "fork"
 	}
-	return "enter " + prefix + "återuppta · f " + prefix + "forka"
+	return "enter " + prefix + "resume · f " + prefix + "fork"
 }
 
 // fit cuts s to w columns with an ellipsis and pads it to exactly w. It
@@ -440,32 +461,32 @@ func relTime(t, now time.Time) string {
 	d := now.Sub(t)
 	switch {
 	case d < time.Minute:
-		return "nyss"
+		return "just now"
 	case d < time.Hour:
-		return fmt.Sprintf("%d min", int(d.Minutes()))
+		return fmt.Sprintf("%d min ago", int(d.Minutes()))
 	case d < 24*time.Hour:
-		return fmt.Sprintf("%d tim", int(d.Hours()))
+		return fmt.Sprintf("%d h ago", int(d.Hours()))
 	case d < 30*24*time.Hour:
-		return fmt.Sprintf("%d d", int(d.Hours()/24))
+		return fmt.Sprintf("%d d ago", int(d.Hours()/24))
 	}
 	return t.Local().Format("2006-01-02")
 }
 
 func fmtTime(t time.Time) string {
 	if t.IsZero() {
-		return "okänt"
+		return "unknown"
 	}
 	return t.Local().Format("2006-01-02 15:04")
 }
 
 func daysWord(n int) string {
 	if n == 1 {
-		return "1 dag"
+		return "1 day"
 	}
-	return fmt.Sprintf("%d dagar", n)
+	return fmt.Sprintf("%d days", n)
 }
 
-// humanSize formats a byte count the Swedish way, with a decimal comma.
+// humanSize formats a byte count with one decimal, in units of 1024.
 func humanSize(n int64) string {
 	const unit = 1024
 	if n < unit {
@@ -476,6 +497,5 @@ func humanSize(n int64) string {
 		div *= unit
 		exp++
 	}
-	s := fmt.Sprintf("%.1f %cB", float64(n)/float64(div), "KMGTP"[exp])
-	return strings.Replace(s, ".", ",", 1)
+	return fmt.Sprintf("%.1f %cB", float64(n)/float64(div), "KMGTP"[exp])
 }

@@ -24,37 +24,39 @@ type config struct {
 
 func main() {
 	var cfg config
-	flag.BoolVarP(&cfg.local, "local", "l", false, "Visa bara sessioner under mappen du står i (växla med l)")
-	flag.BoolVarP(&cfg.fork, "fork", "f", false, "Låt Enter forka sessionen i stället för att återuppta den (som tangenten f)")
-	flag.BoolVarP(&cfg.version, "version", "v", false, "Visa version")
+	flag.BoolVarP(&cfg.local, "local", "l", false, "Only show sessions under the current directory (toggle with l)")
+	flag.BoolVarP(&cfg.fork, "fork", "f", false, "Make Enter fork the session instead of resuming it (like the f key)")
+	flag.BoolVarP(&cfg.version, "version", "v", false, "Show the version")
 	flag.Usage = func() {
-		fmt.Fprint(os.Stderr, `Användning: claude-mgmt [flaggor]
+		fmt.Fprint(os.Stderr, `Usage: claude-mgmt [flags]
 
-Listar Claude Code-sessioner från alla projekt. Välj en och tryck Enter för
-att återuppta den i mappen där den startades, eller markera flera med
-mellanslag och flytta dem till papperskorgen (d) eller arkivet (a).
+Lists Claude Code sessions from every project. Pick one and press Enter to
+resume it in the directory it was started in, or mark several with space
+and move them to the trash (d) or the archive (a).
 
-f forkar sessionen: Claude Code startar en ny session med en kopia av
-historiken (claude --resume ID --fork-session) och originalet lämnas orört.
-Det fungerar även för en session som är öppen i en annan terminal.
+f forks the session: Claude Code starts a new session from a copy of the
+history (claude --resume ID --fork-session) and leaves the original alone.
+This also works for a session that is open in another terminal.
 
-Tangenter:
-  ↑↓ j k        flytta            mellanslag  markera, * markera alla
-  enter         återuppta         f  forka
-  d             papperskorg       a  arkivera      r  återställ
-  T             töm papperskorgen (i papperskorgsvyn; går inte att ångra)
-  /             sök               tab  byt vy: sessioner, arkiv, papperskorg
-  l             bara aktuell mapp s  sortera efter tid eller storlek
-  p             förhandsvisning   esc  rensa sökning/markeringar   q  avsluta
+Keys:
+  ↑↓ j k        move              space  mark, * mark all
+  enter         resume            f      fork
+  d             trash             a      archive      r  restore
+  E             empty the trash (in the trash view; cannot be undone)
+  /             search            tab    switch view: sessions, archive, trash, about
+  l             current dir only  s      sort by time or size
+  p             preview           ?      about
+  esc           clear search, then marks                q  quit
 
-Papperskorgen och arkivet ligger i $XDG_DATA_HOME/claude-mgmt (normalt
-~/.local/share/claude-mgmt). Papperskorgen töms efter 30 dagar, eller
-direkt med T. Arkivet töms aldrig och nås inte av Claude Code:s egen
-rensning. Claude Code-katalogen är $CLAUDE_CONFIG_DIR eller ~/.claude.
+The trash and the archive live in $XDG_DATA_HOME/claude-mgmt (usually
+~/.local/share/claude-mgmt). The trash is emptied after 30 days, or right
+away with E. The archive is never emptied and is out of reach of Claude
+Code's own cleanup. The Claude Code directory is $CLAUDE_CONFIG_DIR or
+~/.claude.
 
-Slutstatus: 0 klart, 1 fel, 2 felaktig användning eller ingen terminal.
+Exit status: 0 done, 1 error, 2 bad usage or no terminal.
 
-Flaggor:
+Flags:
 `)
 		flag.PrintDefaults()
 	}
@@ -70,11 +72,11 @@ func claudeMgmt(cfg *config, args []string, stdout, stderr io.Writer) int {
 		return 0
 	}
 	if len(args) > 0 {
-		fmt.Fprintf(stderr, "claude-mgmt: okänt argument %q (se claude-mgmt -h)\n", args[0])
+		fmt.Fprintf(stderr, "claude-mgmt: unknown argument %q (see claude-mgmt -h)\n", args[0])
 		return 2
 	}
 	if !term.IsTerminal(os.Stdin.Fd()) || !term.IsTerminal(os.Stdout.Fd()) {
-		fmt.Fprintln(stderr, "claude-mgmt: behöver en terminal")
+		fmt.Fprintln(stderr, "claude-mgmt: needs a terminal")
 		return 2
 	}
 	p, err := resolvePaths()
@@ -112,7 +114,7 @@ func versionString() string {
 	}
 	info, ok := debug.ReadBuildInfo()
 	if !ok {
-		return "okänd"
+		return "unknown"
 	}
 	var rev, when string
 	for _, s := range info.Settings {

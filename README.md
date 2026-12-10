@@ -1,132 +1,144 @@
 # claude-mgmt
 
-En terminalapp som listar Claude Code-sessioner från alla projekt.
+A terminal app that lists your Claude Code sessions from every project.
 
-- Välj en session och tryck Enter för att återuppta den i mappen där den startades.
-- Markera flera och flytta dem till papperskorgen eller arkivet i ett svep.
+- Pick a session and press Enter to resume it in the directory it was started in.
+- Mark several and move them to the trash or the archive in one go.
 
-Den är byggd efter samma idé som claude-resume, men kan hantera flera sessioner på en gång.
+It is built on the same idea as claude-resume, but it can handle many sessions at once.
 
-## Bygga
+## Building
+
+Requires Go 1.24 or later, and Claude Code (`claude` in your `PATH`).
 
 ```sh
+git clone https://github.com/skabbio1976/goprojects.git
+cd goprojects/active/claude-mgmt
 go build -o claude-mgmt .
-cp claude-mgmt ~/.local/bin/    # eller: go install .  (hamnar i ~/go/bin)
+cp claude-mgmt ~/.local/bin/    # or: go install .  (ends up in ~/go/bin)
 ```
 
-Kräver Go 1.24.
-
-## Användning
+To build a binary you can copy to another Linux machine, build it statically:
 
 ```sh
-claude-mgmt          # alla projekt
-claude-mgmt -l       # bara sessioner under mappen du står i
-claude-mgmt --fork   # Enter forkar i stället för att återuppta
+CGO_ENABLED=0 go build -o claude-mgmt .
 ```
 
-**Raderna:** varje rad visar
+## Usage
 
-- markering och `●` om sessionen är öppen i en körande Claude Code,
-- senast aktiv,
-- projektmapp och git-gren,
-- storlek, där sidofilerna räknas med,
-- titel.
+```sh
+claude-mgmt          # all projects
+claude-mgmt -l       # only sessions under the current directory
+claude-mgmt --fork   # Enter forks instead of resuming
+```
 
-**Titeln** är i första hand namnet från `/rename`. Finns inget sådant används Claude Codes egen titel, och annars den första prompten. Tomma sessioner (bara `/rename` eller liknande) visas grå.
+**Rows:** each row shows
 
-**Förhandsvisningen** visar mapp, datum, id, första och senaste prompt och senaste svar. Den visar också hur många dagar som är kvar innan Claude Code själv rensar sessionen; den raden blir röd den sista veckan.
+- the mark, and `●` if the session is open in a running Claude Code,
+- when it was last active,
+- the project directory and git branch,
+- the size, side files included,
+- the title.
 
-| Tangent | Gör |
+**The title** is the name from `/rename` if there is one. Otherwise it is Claude Code's own generated title, and failing that the first prompt. Empty sessions (only `/rename` or similar) are shown dimmed.
+
+**The preview** shows the directory, dates, id, the first and last prompt and the last reply. It also shows how many days are left before Claude Code itself deletes the session; that line turns red in the last week.
+
+| Key | Does |
 |---|---|
-| ↑ ↓, j k, PgUp PgDn, g G | flytta |
-| mellanslag | markera eller avmarkera och gå ner |
-| `*` | markera eller avmarkera alla synliga |
-| Enter | återuppta (i arkivet och papperskorgen återställs sessionen först) |
-| `f` | forka: en ny session med en kopia av historiken, se nedan |
-| `d` | flytta till papperskorgen |
-| `a` | arkivera |
-| `r` | återställ (i arkivet och papperskorgen) |
-| `T` | töm papperskorgen (i papperskorgsvyn); raderar allt i den för gott |
-| `/` | sök; alla ord ska finnas i titel, mapp, gren, prompter eller id. Enter behåller filtret, Esc tar bort det |
-| Tab, Shift+Tab | byt vy: Sessioner, Arkiv, Papperskorg |
-| `l` | växla mellan alla projekt och bara aktuell mapp |
-| `s` | sortera efter senast aktiv eller storlek |
-| `p` | visa eller dölj förhandsvisningen |
-| Esc | rensa sökningen, sedan markeringarna |
-| `q`, Ctrl+C | avsluta |
+| ↑ ↓, j k, PgUp PgDn, g G | move |
+| space | mark or unmark, and move down |
+| `*` | mark or unmark all visible sessions |
+| Enter | resume (in the archive and the trash the session is restored first) |
+| `f` | fork: a new session from a copy of the history, see below |
+| `d` | move to the trash |
+| `a` | archive |
+| `r` | restore (in the archive and the trash) |
+| `E` | empty the trash (in the trash view); deletes everything in it for good |
+| `/` | search; every word must occur in the title, directory, branch, prompts or id. Enter keeps the filter, Esc clears it |
+| Tab, Shift+Tab | switch view: Sessions, Archive, Trash, About |
+| `l` | toggle between all projects and the current directory only |
+| `s` | sort by last active or size |
+| `p` | show or hide the preview |
+| `?` | jump to the About tab, an NFO |
+| Esc | clear the search, then the marks |
+| `q`, Ctrl+C | quit |
 
-`d` och `a` gäller de markerade sessionerna, även de som sökningen döljer just nu. Statusraden säger hur många som är dolda. Är inget markerat gäller de raden under markören.
+**What `d` and `a` act on:** the marked sessions, including any the search hides at the moment; the status line says how many are hidden. With nothing marked, they act on the row under the cursor.
 
-Innan något flyttas frågar appen och visar vilka sessioner det gäller. Svara `j` eller `n`.
+**Confirming:** before anything moves, the app asks and lists the sessions involved. Answer `y` or `n`. `j` never confirms, since it means down in the list.
 
-## Forka
+## Forking
 
-`f` startar Claude Code med `claude --resume <id> --fork-session` i sessionens mapp. Claude Code skapar då en ny session med en kopia av historiken. Originalet lämnas orört och finns kvar i listan.
+`f` starts Claude Code with `claude --resume <id> --fork-session` in the session's directory. Claude Code then creates a new session from a copy of the history. The original is left alone and stays in the list.
 
-- **Öppna sessioner:** det går att forka en session som är öppen i en annan terminal, eftersom forken får ett eget id och aldrig skriver i originalet. Enter vägrar för sådana sessioner och hänvisar till `f`.
-- **Arkivet och papperskorgen:** där återställs sessionen först, precis som med Enter, eftersom Claude Code bara hittar sessioner i sin egen katalog.
-- **`--fork`:** med den flaggan forkar Enter också. Det syns i övre högra hörnet.
+- **Open sessions:** a session that is open in another terminal can be forked, because the fork gets its own id and never writes to the original. Enter refuses such sessions and points to `f`.
+- **Archive and trash:** there the session is restored first, as with Enter, because Claude Code only finds sessions in its own directory.
+- **`--fork`:** with this flag Enter forks too. The top right corner says so.
 
-## Vad som flyttas
+## What is moved
 
-En session består av upp till fyra delar. Alla flyttas tillsammans och får samma relativa sökväg på det nya stället:
+A session consists of up to four parts. They all move together and keep the same relative path in the new place:
 
 ```
-projects/<projektmapp>/<id>.jsonl    själva samtalet
-projects/<projektmapp>/<id>/         titelfil, subagenter, verktygsresultat
-file-history/<id>/                   filversioner för /rewind
+projects/<project>/<id>.jsonl    the conversation itself
+projects/<project>/<id>/         title file, subagents, tool results
+file-history/<id>/               file versions for /rewind
 session-env/<id>/
 ```
 
-**Det här rörs aldrig:**
+**Never touched:**
 
-- `projects/<projektmapp>/memory/`
-- andra sessioner
-- `history.jsonl`, `~/.claude.json`, `plans/` och `debug/`
+- `projects/<project>/memory/`
+- other sessions
+- `history.jsonl`, `~/.claude.json`, `plans/` and `debug/`
 
-**Flytten är säker:**
+**Moves are safe:**
 
-- Varje flytt är ett namnbyte inom samma filsystem. Ingenting kopieras och ingenting skrivs över.
-- Finns något redan på målplatsen avbryts flytten för den sessionen.
-- Om ett steg misslyckas flyttas de delar som hunnit flyttas tillbaka.
-- En session som är öppen i en körande Claude Code går inte att markera eller flytta. Det kontrolleras igen precis innan flytten.
+- Every move is a rename within one file system. Nothing is copied and nothing is overwritten.
+- If something already exists at the destination, the move is cancelled for that session.
+- If a step fails, the parts already moved are put back.
+- A session that is open in a running Claude Code cannot be marked or moved. This is checked again right before the move.
 
-## Var sakerna hamnar
+## Where things go
 
 ```
-~/.local/share/claude-mgmt/trash/      papperskorgen   ($XDG_DATA_HOME/claude-mgmt/...)
-~/.local/share/claude-mgmt/archive/    arkivet
+~/.local/share/claude-mgmt/trash/      the trash     ($XDG_DATA_HOME/claude-mgmt/...)
+~/.local/share/claude-mgmt/archive/    the archive
 ```
 
-- **Papperskorgen** töms automatiskt när claude-mgmt startar: det som legat där i mer än 30 dagar raderas för gott. Vill du inte vänta trycker du `T` i papperskorgsvyn, som tömmer den direkt. Appen frågar först och visar antal och storlek. Bara `j` bekräftar, inte Enter, eftersom det inte går att ångra.
-- **Arkivet** töms aldrig. Claude Code raderar själv samtal som inte ändrats på `cleanupPeriodDays` dagar (standard 30), men det gäller bara `~/.claude`, så arkivet är rätt ställe för sådant du vill spara.
-- **Återställda sessioner** får dagens datum som ändringstid. Annars kunde Claude Code rensa bort dem direkt.
+- **The trash** is emptied automatically when claude-mgmt starts: anything that has been there for more than 30 days is deleted for good.
+  - To empty it right away, press `E` in the trash view.
+  - The app asks first and shows the count and size.
+  - Only `y` confirms, not Enter, because it cannot be undone.
+- **The archive** is never emptied. Claude Code deletes conversations that have not changed in `cleanupPeriodDays` days (30 by default), but only in `~/.claude`, so the archive is the place for anything you want to keep.
+- **Restored sessions** get today's date as their modification time, or Claude Code could delete them right away.
 
-Claude Code-katalogen är `$CLAUDE_CONFIG_DIR`, annars `~/.claude`. Använder du en annan katalog än `~/.claude` får den en egen papperskorg och ett eget arkiv under `~/.local/share/claude-mgmt/profiles/`. Då kan en session aldrig återställas till fel katalog.
+**Claude Code directory:** it is `$CLAUDE_CONFIG_DIR`, or else `~/.claude`. A directory other than `~/.claude` gets its own trash and archive under `~/.local/share/claude-mgmt/profiles/`, so a session can never be restored into the wrong one.
 
-Papperskorgen och arkivet måste ligga på samma filsystem som Claude Code-katalogen. Annars vägrar appen flytta och säger det.
+**Same file system:** the trash and the archive must be on the same file system as the Claude Code directory. Otherwise the app refuses to move anything and says why.
 
-## Begränsningar
+## Limitations
 
-- Byggd och testad på Linux. Den kompilerar för macOS men är inte provad där.
-- Kräver en terminal. Det finns inga kommandon för skript.
-- Gamla sessioner kan sakna mappuppgift. Mappar som tagits bort går inte att återuppta i; appen säger det i stället för att starta Claude Code.
+- Built and tested on Linux. It compiles for macOS but has not been tried there.
+- Needs a terminal. There are no commands for scripts.
+- Old sessions may lack a recorded directory, and a directory that has been removed cannot be resumed in. The app says so instead of starting Claude Code.
 
-## Test
+## Tests
 
 ```sh
 go vet ./...
 go test ./...
 go test -race ./...
-CLAUDE_MGMT_TEST_ROOT=~/.claude go test -run TestScanRealRoot -v   # läser riktiga sessioner, ändrar inget
+CLAUDE_MGMT_TEST_ROOT=~/.claude go test -run TestScanRealRoot -v   # reads real sessions, changes nothing
 ```
 
-Testerna bygger egna sessioner i temporära mappar. De rör aldrig `~/.claude`.
+The tests build their own sessions in temporary directories. They never touch `~/.claude`.
 
-## Slutstatus
+## Exit status
 
-| Kod | Betydelse |
+| Code | Meaning |
 |---|---|
-| 0 | klart |
-| 1 | fel, till exempel att `claude` inte gick att starta |
-| 2 | felaktig användning, eller ingen terminal |
+| 0 | done |
+| 1 | error, for example `claude` could not be started |
+| 2 | bad usage, or no terminal |

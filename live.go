@@ -31,7 +31,7 @@ func liveSessions(claudeDir string) map[string]liveInfo {
 	live := make(map[string]liveInfo)
 	if id := os.Getenv("CLAUDE_CODE_SESSION_ID"); id != "" {
 		pid, _ := strconv.Atoi(os.Getenv("CLAUDE_PID"))
-		live[id] = liveInfo{PID: pid, Status: "den här terminalen"}
+		live[id] = liveInfo{PID: pid, Status: "this terminal"}
 	}
 	for _, f := range files {
 		if !registryName.MatchString(filepath.Base(f)) {

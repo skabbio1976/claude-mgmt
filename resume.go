@@ -21,14 +21,14 @@ var (
 // session twice would have two processes appending to one transcript.
 func checkResumable(s *Session, fork bool) error {
 	if s.Live != nil && !fork {
-		return fmt.Errorf("sessionen är redan öppen i Claude Code (pid %d); f forkar den i stället", s.Live.PID)
+		return fmt.Errorf("the session is already open in Claude Code (pid %d); press f to fork it instead", s.Live.PID)
 	}
 	if s.CWD == "" {
-		return errors.New("sessionen saknar uppgift om mapp")
+		return errors.New("the session has no recorded folder")
 	}
 	info, err := os.Stat(s.CWD)
 	if err != nil || !info.IsDir() {
-		return fmt.Errorf("mappen finns inte längre: %s", s.CWD)
+		return fmt.Errorf("the folder no longer exists: %s", s.CWD)
 	}
 	return nil
 }
@@ -49,10 +49,10 @@ func resumeArgs(id string, fork bool) []string {
 func resumeSession(s *Session, fork bool) error {
 	bin, err := lookPath("claude")
 	if err != nil {
-		return errors.New("hittar inte claude i PATH")
+		return errors.New("claude not found in PATH")
 	}
 	if err := os.Chdir(s.CWD); err != nil {
-		return fmt.Errorf("kan inte gå till %s: %w", s.CWD, err)
+		return fmt.Errorf("cannot change to %s: %w", s.CWD, err)
 	}
 	return execFn(bin, resumeArgs(s.ID, fork), withPWD(os.Environ(), s.CWD))
 }

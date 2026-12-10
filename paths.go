@@ -60,7 +60,7 @@ func resolvePaths() (paths, error) {
 		dataHome = filepath.Join(home, ".local", "share")
 	}
 	if _, err := os.Stat(claude); err != nil {
-		return paths{}, errors.New("hittar inte Claude Code-katalogen " + claude)
+		return paths{}, errors.New("Claude Code directory not found: " + claude)
 	}
 	claude = filepath.Clean(claude)
 	return paths{

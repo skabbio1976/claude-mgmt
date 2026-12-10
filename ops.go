@@ -15,10 +15,10 @@ import (
 // in a project folder (memory/, other sessions) can ever be part of it.
 func sessionParts(enc, id string) ([]string, error) {
 	if !isUUID(id) {
-		return nil, fmt.Errorf("ogiltigt sessions-id %q", id)
+		return nil, fmt.Errorf("invalid session id %q", id)
 	}
 	if !validEnc(enc) {
-		return nil, fmt.Errorf("ogiltig projektmapp %q", enc)
+		return nil, fmt.Errorf("invalid project folder %q", enc)
 	}
 	return []string{
 		filepath.Join("projects", enc, id+".jsonl"),
@@ -35,7 +35,7 @@ func validEnc(enc string) bool {
 
 // errOtherFS is returned instead of copying across file systems: every
 // move is a rename, so it is either done or not done.
-var errOtherFS = errors.New("papperskorgen eller arkivet ligger på ett annat filsystem än Claude Code-katalogen; flytta $XDG_DATA_HOME så att de delar filsystem")
+var errOtherFS = errors.New("the trash and archive are on a different file system than the Claude Code directory; move $XDG_DATA_HOME so they share one")
 
 // moveSession moves every part of s from its location to dst, keeping the
 // relative paths. It never overwrites anything: if the transcript already
@@ -47,7 +47,7 @@ var errOtherFS = errors.New("papperskorgen eller arkivet ligger på ett annat fi
 // old to Claude Code's cleanup, so on a restore it is set before the move.
 func moveSession(p paths, s *Session, dst location, now time.Time) error {
 	if s.Loc == dst {
-		return errors.New("sessionen ligger redan där")
+		return errors.New("the session is already there")
 	}
 	parts, err := sessionParts(s.Enc, s.ID)
 	if err != nil {
@@ -58,7 +58,7 @@ func moveSession(p paths, s *Session, dst location, now time.Time) error {
 	// an id, so a session whose id appears in two project folders is left
 	// for a person to sort out.
 	if dups, _ := filepath.Glob(filepath.Join(srcRoot, "projects", "*", s.ID+".jsonl")); len(dups) > 1 {
-		return fmt.Errorf("sessions-id %s finns i %d projektmappar; flytta den för hand", s.ID, len(dups))
+		return fmt.Errorf("session id %s is in %d project folders; move it by hand", s.ID, len(dups))
 	}
 
 	type step struct{ from, to string }
@@ -66,7 +66,7 @@ func moveSession(p paths, s *Session, dst location, now time.Time) error {
 	for i, rel := range parts {
 		from, to := filepath.Join(srcRoot, rel), filepath.Join(dstRoot, rel)
 		if !within(srcRoot, from) || !within(dstRoot, to) {
-			return fmt.Errorf("otillåten sökväg %s", rel)
+			return fmt.Errorf("path not allowed: %s", rel)
 		}
 		if _, err := os.Lstat(from); err != nil {
 			if errors.Is(err, fs.ErrNotExist) && i > 0 {
@@ -76,7 +76,7 @@ func moveSession(p paths, s *Session, dst location, now time.Time) error {
 		}
 		if _, err := os.Lstat(to); err == nil {
 			if i == 0 || !removeEmptyDir(to) {
-				return fmt.Errorf("finns redan: %s", to)
+				return fmt.Errorf("already exists: %s", to)
 			}
 		} else if !errors.Is(err, fs.ErrNotExist) {
 			return err
@@ -146,7 +146,7 @@ func movePath(from, to string) error {
 // that is not in the trash.
 func deleteTrashed(p paths, s *Session) error {
 	if s.Loc != locTrash {
-		return errors.New("bara sessioner i papperskorgen kan raderas")
+		return errors.New("only sessions in the trash can be deleted")
 	}
 	if err := removeTrashParts(p, s.Enc, s.ID); err != nil {
 		return err
@@ -168,7 +168,7 @@ func removeTrashParts(p paths, enc, id string) error {
 	for i := len(parts) - 1; i >= 0; i-- {
 		path := filepath.Join(root, parts[i])
 		if !within(root, path) {
-			return fmt.Errorf("otillåten sökväg %s", parts[i])
+			return fmt.Errorf("path not allowed: %s", parts[i])
 		}
 		if err := os.RemoveAll(path); err != nil {
 			return err

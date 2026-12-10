@@ -38,22 +38,22 @@ func TestLoadSession(t *testing.T) {
 			"message": map[string]any{"content": "<local-command-caveat>Caveat</local-command-caveat>"}},
 		map[string]any{"type": "user", "cwd": cwd, "timestamp": "2026-12-01T10:00:01.000Z",
 			"message": map[string]any{"content": "<command-name>/clear</command-name>"}},
-		userRec(cwd, "2026-12-01T10:00:02.000Z", "Fixa\n  inloggningen"),
+		userRec(cwd, "2026-12-01T10:00:02.000Z", "Fix\n  the login"),
 		map[string]any{"type": "user", "cwd": cwd, "timestamp": "2026-12-01T10:00:03.000Z",
 			"toolUseResult": map[string]any{"stdout": "ok"},
 			"message":       map[string]any{"content": []any{map[string]any{"type": "tool_result", "content": "ok"}}}},
-		assistantRec(cwd, "2026-12-01T10:05:00.000Z", "Klart, inloggningen fungerar."),
+		assistantRec(cwd, "2026-12-01T10:05:00.000Z", "Done, the login works."),
 		`{"type":"broken`,
-		map[string]any{"type": "ai-title", "aiTitle": "Inloggningsfix"},
-		map[string]any{"type": "last-prompt", "lastPrompt": "Kör testerna"},
+		map[string]any{"type": "ai-title", "aiTitle": "Login fix"},
+		map[string]any{"type": "last-prompt", "lastPrompt": "Run the tests"},
 	)
 
 	s := loadOne(t, p, enc, idA)
 	checks := []struct{ name, got, want string }{
-		{"Title", s.Title, "Inloggningsfix"},
-		{"FirstPrompt", s.FirstPrompt, "Fixa inloggningen"},
-		{"LastPrompt", s.LastPrompt, "Kör testerna"},
-		{"LastReply", s.LastReply, "Klart, inloggningen fungerar."},
+		{"Title", s.Title, "Login fix"},
+		{"FirstPrompt", s.FirstPrompt, "Fix the login"},
+		{"LastPrompt", s.LastPrompt, "Run the tests"},
+		{"LastReply", s.LastReply, "Done, the login works."},
 		{"CWD", s.CWD, cwd},
 		{"Branch", s.Branch, "main"},
 	}
@@ -79,7 +79,7 @@ func TestLoadSession(t *testing.T) {
 
 func TestTitlePrecedence(t *testing.T) {
 	cwd := "/w"
-	prompt := userRec(cwd, "2026-12-01T10:00:00Z", "första prompten")
+	prompt := userRec(cwd, "2026-12-01T10:00:00Z", "the first prompt")
 	tests := []struct {
 		name      string
 		recs      []any
@@ -87,16 +87,16 @@ func TestTitlePrecedence(t *testing.T) {
 		want      string
 	}{
 		{"custom wins, last one", []any{prompt,
-			map[string]any{"type": "custom-title", "customTitle": "gammal"},
+			map[string]any{"type": "custom-title", "customTitle": "old"},
 			map[string]any{"type": "ai-title", "aiTitle": "ai"},
-			map[string]any{"type": "custom-title", "customTitle": "ny"}}, "", "ny"},
+			map[string]any{"type": "custom-title", "customTitle": "new"}}, "", "new"},
 		{"ai, last one", []any{prompt,
 			map[string]any{"type": "ai-title", "aiTitle": "ai 1"},
 			map[string]any{"type": "ai-title", "aiTitle": "ai 2"}}, "", "ai 2"},
 		{"side file before ai", []any{prompt,
-			map[string]any{"type": "ai-title", "aiTitle": "ai"}}, `{"customTitle":"från fil","by":"user"}`, "från fil"},
-		{"first prompt", []any{prompt}, "", "första prompten"},
-		{"empty", []any{map[string]any{"type": "permission-mode"}}, "", "(tom session)"},
+			map[string]any{"type": "ai-title", "aiTitle": "ai"}}, `{"customTitle":"from file","by":"user"}`, "from file"},
+		{"first prompt", []any{prompt}, "", "the first prompt"},
+		{"empty", []any{map[string]any{"type": "permission-mode"}}, "", "(empty session)"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -158,20 +158,20 @@ func TestLargeTranscript(t *testing.T) {
 	filler := strings.Repeat("f", 1000)
 	recs := []any{
 		map[string]any{"type": "file-history-snapshot", "snapshot": strings.Repeat("a", 5<<20)},
-		userRec(cwd, "2026-11-01T08:00:00Z", "början"),
+		userRec(cwd, "2026-11-01T08:00:00Z", "beginning"),
 	}
 	for range 100 {
 		recs = append(recs, assistantRec(cwd, "2026-11-01T08:01:00Z", filler))
 	}
 	recs = append(recs, assistantRec(cwd, "2026-11-01T09:00:00Z", strings.Repeat("h", 400<<10)))
 	recs = append(recs,
-		map[string]any{"type": "custom-title", "customTitle": "slutet"},
-		map[string]any{"type": "last-prompt", "lastPrompt": "sista frågan"},
+		map[string]any{"type": "custom-title", "customTitle": "the end"},
+		map[string]any{"type": "last-prompt", "lastPrompt": "last question"},
 	)
 	for range 90 {
 		recs = append(recs, map[string]any{"type": "file-history-snapshot", "snapshot": filler})
 	}
-	recs = append(recs, assistantRec(cwd, "2026-11-02T12:00:00Z", "svar"))
+	recs = append(recs, assistantRec(cwd, "2026-11-02T12:00:00Z", "reply"))
 	makeSession(t, p.claude, enc, idA, recs...)
 
 	info, err := os.Stat(filepath.Join(p.claude, "projects", enc, idA+".jsonl"))
@@ -183,7 +183,7 @@ func TestLargeTranscript(t *testing.T) {
 	}
 
 	s := loadOne(t, p, enc, idA)
-	if s.FirstPrompt != "början" || s.Title != "slutet" || s.LastPrompt != "sista frågan" || s.LastReply != "svar" {
+	if s.FirstPrompt != "beginning" || s.Title != "the end" || s.LastPrompt != "last question" || s.LastReply != "reply" {
 		t.Errorf("got first=%q title=%q last=%q reply=%q", s.FirstPrompt, s.Title, s.LastPrompt, clipWidth(s.LastReply, 20))
 	}
 	if want := mustTime(t, "2026-11-02T12:00:00Z"); !s.LastActive.Equal(want) {
@@ -230,7 +230,7 @@ func TestEncodeProjectDir(t *testing.T) {
 		"/home/abc":                        "-home-abc",
 		"/home/abc/.config/profiles/demo1": "-home-abc--config-profiles-demo1",
 		"/media/win/usb/subtitle-tool":     "-media-win-usb-subtitle-tool",
-		"/home/u/Mapp med å":               "-home-u-Mapp-med--",
+		"/home/u/Folder with å":            "-home-u-Folder-with--",
 	}
 	for in, want := range tests {
 		if got := encodeProjectDir(in); got != want {
@@ -242,8 +242,8 @@ func TestEncodeProjectDir(t *testing.T) {
 func TestScanLocationIgnoresOtherFiles(t *testing.T) {
 	p := testPaths(t)
 	proj := filepath.Join(p.claude, "projects", "-w")
-	makeSession(t, p.claude, "-w", idA, userRec("/w", "2026-12-01T10:00:00Z", "riktig"))
-	writeFile(t, filepath.Join(proj, "memory", "MEMORY.md"), "# minne")
+	makeSession(t, p.claude, "-w", idA, userRec("/w", "2026-12-01T10:00:00Z", "real"))
+	writeFile(t, filepath.Join(proj, "memory", "MEMORY.md"), "# memory")
 	writeFile(t, filepath.Join(proj, "agent-1234.jsonl"), "{}\n")
 	writeFile(t, filepath.Join(proj, "notes.jsonl"), "{}\n")
 	if err := os.Symlink(filepath.Join(proj, idA+".jsonl"), filepath.Join(proj, idB+".jsonl")); err != nil {
@@ -253,7 +253,7 @@ func TestScanLocationIgnoresOtherFiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(list) != 1 || list[0].ID != idA || list[0].Title != "riktig" {
+	if len(list) != 1 || list[0].ID != idA || list[0].Title != "real" {
 		t.Fatalf("scanLocation = %+v, want only %s", list, idA)
 	}
 	if got, _ := scanLocation(p, locArchive); len(got) != 0 {
@@ -262,8 +262,8 @@ func TestScanLocationIgnoresOtherFiles(t *testing.T) {
 }
 
 func TestMatches(t *testing.T) {
-	s := &Session{ID: idA, Title: "Fixa Inloggningen", CWD: "/home/u/webapp", Branch: "feature/login"}
-	for _, q := range []string{"", "inlogg", "webapp fixa", "LOGIN", "1111"} {
+	s := &Session{ID: idA, Title: "Fix The Login", CWD: "/home/u/webapp", Branch: "feature/login"}
+	for _, q := range []string{"", "the log", "webapp fix", "LOGIN", "1111"} {
 		if !s.matches(strings.Fields(strings.ToLower(q))) {
 			t.Errorf("matches(%q) = false", q)
 		}
@@ -282,13 +282,13 @@ func TestPromptBlocks(t *testing.T) {
 	}{
 		{"vs code file block first", `{"type":"user","origin":{"kind":"human"},"promptSource":"sdk","message":{"content":[` +
 			`{"type":"text","text":"<ide_opened_file>The user opened main.go</ide_opened_file>"},` +
-			`{"type":"text","text":"varför kraschar den?"}]}}`, "varför kraschar den?", true},
+			`{"type":"text","text":"why does it crash?"}]}}`, "why does it crash?", true},
 		{"vs code selection only", `{"type":"user","message":{"content":[{"type":"text","text":"<ide_selection>x</ide_selection>"}]}}`, "", false},
 		{"interrupted", `{"type":"user","message":{"content":[{"type":"text","text":"[Request interrupted by user]"}]}}`, "", false},
 		{"command message", `{"type":"user","origin":{"kind":"human"},"message":{"content":"<command-message>init is analyzing</command-message>"}}`, "", false},
 		{"system source", `{"type":"user","promptSource":"system","message":{"content":"x"}}`, "", false},
-		{"angle bracket prompt", `{"type":"user","message":{"content":"<3 tack för hjälpen"}}`, "<3 tack för hjälpen", true},
-		{"less than", `{"type":"user","message":{"content":"< 5 ms räcker?"}}`, "< 5 ms räcker?", true},
+		{"angle bracket prompt", `{"type":"user","message":{"content":"<3 thanks for the help"}}`, "<3 thanks for the help", true},
+		{"less than", `{"type":"user","message":{"content":"< 5 ms is enough?"}}`, "< 5 ms is enough?", true},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -307,17 +307,17 @@ func TestPromptBlocks(t *testing.T) {
 func TestOlderTitles(t *testing.T) {
 	p := testPaths(t)
 	writeJSONL(t, filepath.Join(p.claude, "projects", "-w", idA+".jsonl"),
-		map[string]any{"type": "summary", "summary": "Gammal sammanfattning", "leafUuid": "x"},
-		userRec("/w", "2026-01-01T10:00:00Z", "första"),
+		map[string]any{"type": "summary", "summary": "Old summary", "leafUuid": "x"},
+		userRec("/w", "2026-01-01T10:00:00Z", "first"),
 	)
-	if got := loadOne(t, p, "-w", idA).Title; got != "Gammal sammanfattning" {
+	if got := loadOne(t, p, "-w", idA).Title; got != "Old summary" {
 		t.Errorf("summary title = %q", got)
 	}
 	// A slash command as the only prompt is no title.
 	writeJSONL(t, filepath.Join(p.claude, "projects", "-w", idB+".jsonl"),
 		map[string]any{"type": "last-prompt", "lastPrompt": "/compact"},
 	)
-	if got := loadOne(t, p, "-w", idB).Title; got != "(tom session)" {
+	if got := loadOne(t, p, "-w", idB).Title; got != "(empty session)" {
 		t.Errorf("slash command became the title: %q", got)
 	}
 }
@@ -327,13 +327,13 @@ func TestOlderTitles(t *testing.T) {
 func TestTailGrows(t *testing.T) {
 	p := testPaths(t)
 	cwd := "/w"
-	recs := []any{userRec(cwd, "2026-11-01T08:00:00Z", "början")}
+	recs := []any{userRec(cwd, "2026-11-01T08:00:00Z", "beginning")}
 	for range 300 {
 		recs = append(recs, map[string]any{"type": "file-history-snapshot", "snapshot": strings.Repeat("s", 1000)})
 	}
 	recs = append(recs,
-		map[string]any{"type": "custom-title", "customTitle": "före den stora raden"},
-		assistantRec(cwd, "2026-11-03T09:00:00Z", "näst sista"),
+		map[string]any{"type": "custom-title", "customTitle": "before the big line"},
+		assistantRec(cwd, "2026-11-03T09:00:00Z", "second to last"),
 		assistantRec(cwd, "2026-11-03T10:00:00Z", strings.Repeat("x", 600<<10)),
 	)
 	writeJSONL(t, filepath.Join(p.claude, "projects", "-w", idA+".jsonl"), recs...)
@@ -341,7 +341,7 @@ func TestTailGrows(t *testing.T) {
 	if want := mustTime(t, "2026-11-03T10:00:00Z"); !s.LastActive.Equal(want) {
 		t.Errorf("LastActive = %v, want %v", s.LastActive, want)
 	}
-	if s.Title != "före den stora raden" {
+	if s.Title != "before the big line" {
 		t.Errorf("Title = %q", s.Title)
 	}
 }
