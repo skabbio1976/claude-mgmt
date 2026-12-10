@@ -106,8 +106,9 @@ func claudeMgmt(cfg *config, args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
-// versionString is the -ldflags version, or else the commit the binary
-// was built from.
+// versionString is the -ldflags version, else the module version Go
+// recorded (go install module@version, or since Go 1.24 a go build in a
+// git checkout), else the commit the binary was built from.
 func versionString() string {
 	if version != "" {
 		return version
@@ -115,6 +116,9 @@ func versionString() string {
 	info, ok := debug.ReadBuildInfo()
 	if !ok {
 		return "unknown"
+	}
+	if v := info.Main.Version; v != "" && v != "(devel)" {
+		return v
 	}
 	var rev, when string
 	for _, s := range info.Settings {
