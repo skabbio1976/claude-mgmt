@@ -7,15 +7,21 @@ A terminal app that lists your Claude Code sessions from every project.
 
 It is built on the same idea as claude-resume, but it can handle many sessions at once.
 
-## Building
+## Installing
 
 Requires Go 1.24 or later, and Claude Code (`claude` in your `PATH`).
 
 ```sh
-git clone https://github.com/skabbio1976/goprojects.git
-cd goprojects/active/claude-mgmt
+go install github.com/skabbio1976/claude-mgmt@latest    # ends up in ~/go/bin
+```
+
+Or build it from a clone:
+
+```sh
+git clone https://github.com/skabbio1976/claude-mgmt.git
+cd claude-mgmt
 go build -o claude-mgmt .
-cp claude-mgmt ~/.local/bin/    # or: go install .  (ends up in ~/go/bin)
+cp claude-mgmt ~/.local/bin/
 ```
 
 To build a binary you can copy to another Linux machine, build it statically:
@@ -135,6 +141,14 @@ CLAUDE_MGMT_TEST_ROOT=~/.claude go test -run TestScanRealRoot -v   # reads real 
 ```
 
 The tests build their own sessions in temporary directories. They never touch `~/.claude`.
+
+## Contributing
+
+Pull requests are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## License
+
+MIT, see [LICENSE](LICENSE).
 
 ## Exit status
 
